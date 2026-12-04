@@ -295,12 +295,13 @@ function effMeta(){const b=baseSums(S.cfg.dias),o={};for(const m in MUSC)o[m]=S.
 function header(){
  const now=new Date(),wi=mesoIdx(now),w0=mon(now);
  $('#ttl').textContent=view==='hoy'&&S.active?S.active.n:preStart()?'Antes del inicio':'Semana '+(wi+1)+' de 5';
+ if(preStart())$('#sub').innerHTML='<span class="tag">Inicio</span> '+esc(dmy(S.cfg.mesoStart))+' · '+S.cfg.dias+' días/semana';else
  $('#sub').innerHTML='<span class="tag'+(wi===4?' des':'')+'">'+(wi===4?'Descarga':'Carga')+'</span> '+esc(dmy(ymd(w0)))+' – '+esc(dmy(ymd(addD(w0,6))))+' · '+S.cfg.dias+' días/semana';
  document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('on',b.dataset.v===view));
 }
 function vHoy(){
  if(S.active)return vSession();
- const W=week();let h='';
+ const W=week();let h=preStart()?'<div class="note">Tu mesociclo comienza el '+esc(dmy(S.cfg.mesoStart))+'. Si entrenas antes, la app usa las cargas de S1 y lo cuenta en esta semana.</div>':'';
  h+='<div class="card"><h2>Esta semana</h2><p class="mut">'+W.ses.length+' de '+S.cfg.dias+' sesiones hechas · RIR objetivo: básicos '+RIR_C[W.wi]+', aislamientos '+RIR_I[W.wi]+'</p>';
  h+='<div class="row"><span class="grow">Días que te quedan esta semana</span><button data-act="left" data-v="-1" aria-label="Menos">−</button><b style="min-width:2em;text-align:center;font-size:22px">'+W.left+'</b><button data-act="left" data-v="1" aria-label="Más">+</button></div>';
  if(S.cfg.left[W.wk]!=null)h+='<p class="mut">Ajustado a mano (automático: '+W.auto+'). <button data-act="leftauto">Volver a automático</button></p>';
