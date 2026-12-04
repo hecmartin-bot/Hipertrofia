@@ -214,7 +214,8 @@ const save=()=>{clearTimeout(saveT);saveT=setTimeout(()=>DB.set('state',S),250)}
 /* ---------- motor ---------- */
 const exFor=sl=>S.cfg.pref[sl]&&SLOT[sl].a.includes(S.cfg.pref[sl])?S.cfg.pref[sl]:SLOT[sl].a[0];
 const primM=ex=>Object.entries(EX[ex].m).filter(([m,w])=>w===1).map(([m])=>m);
-const mesoIdx=d=>{const n=Math.round((mon(d)-pd(S.cfg.mesoStart))/864e5/7);return((n%5)+5)%5};
+const mesoIdx=d=>{const n=Math.round((mon(d)-pd(S.cfg.mesoStart))/864e5/7);return n<0?0:n%5};
+const preStart=()=>mon(new Date())<pd(S.cfg.mesoStart);
 const rirT=(ex,wi)=>(EX[ex].c?RIR_C:RIR_I)[wi];
 function baseSums(d){const b={};SPLITS[d].forEach(t=>t.s.forEach(([sl,n])=>{for(const[m,w]of Object.entries(EX[exFor(sl)].m))b[m]=(b[m]||0)+n*w}));return b}
 function split(wi){
@@ -293,7 +294,7 @@ function effMeta(){const b=baseSums(S.cfg.dias),o={};for(const m in MUSC)o[m]=S.
 /* ---------- vistas ---------- */
 function header(){
  const now=new Date(),wi=mesoIdx(now),w0=mon(now);
- $('#ttl').textContent=view==='hoy'&&S.active?S.active.n:'Semana '+(wi+1)+' de 5';
+ $('#ttl').textContent=view==='hoy'&&S.active?S.active.n:preStart()?'Antes del inicio':'Semana '+(wi+1)+' de 5';
  $('#sub').innerHTML='<span class="tag'+(wi===4?' des':'')+'">'+(wi===4?'Descarga':'Carga')+'</span> '+esc(dmy(ymd(w0)))+' – '+esc(dmy(ymd(addD(w0,6))))+' · '+S.cfg.dias+' días/semana';
  document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('on',b.dataset.v===view));
 }
@@ -345,7 +346,7 @@ function vHist(){
 function vPlan(){
  const now=new Date(),wi=mesoIdx(now),sp=split(wi),tg=targets(sp),b=baseSums(S.cfg.dias),em=effMeta();
  let h='<div class="card"><h2>Días por semana</h2><div class="seg">'+[2,3,4,5].map(d=>'<button data-act="dias" data-v="'+d+'" class="'+(S.cfg.dias===d?'on':'')+'">'+d+'</button>').join('')+'</div><p class="mut">Al cambiarlo, la semana se reorganiza con lo que ya hiciste.</p></div>';
- h+='<div class="card"><h2>Mesociclo</h2><p>Semana '+(wi+1)+' de 5 · inicio '+esc(dmy(S.cfg.mesoStart))+'</p><p class="mut">S1–S4 carga (RIR básicos 3→2→2→1, aislamientos 2→2→1→0; S3–S4 +1 serie en aislamientos). S5 descarga: mitad de series, RIR 4.</p><div class="row"><button data-act="meso" data-v="reset" data-confirm="¿Reiniciar? toca de nuevo">Esta semana = S1</button><button data-act="meso" data-v="adel">Descarga la próxima semana</button><button data-act="meso" data-v="pos">Posponer descarga 1 semana</button></div></div>';
+ h+='<div class="card"><h2>Mesociclo</h2><p><label for="msd">Inicio del mesociclo (se ajusta al lunes de esa semana)</label><br><input type="date" id="msd" data-cfg="meso" value="'+esc(S.cfg.mesoStart)+'" style="width:100%"></p><p>'+(preStart()?'Comienza el '+esc(dmy(S.cfg.mesoStart))+'. Hasta entonces la app usa las cargas de S1.':'Semana '+(wi+1)+' de 5 · inicio '+esc(dmy(S.cfg.mesoStart)))+'</p><p class="mut">S1–S4 carga (RIR básicos 3→2→2→1, aislamientos 2→2→1→0; S3–S4 +1 serie en aislamientos). S5 descarga: mitad de series, RIR 4.</p><div class="row"><button data-act="meso" data-v="reset">Esta semana = S1</button><button data-act="meso" data-v="adel">Descarga la próxima semana</button><button data-act="meso" data-v="pos">Posponer descarga 1 semana</button></div></div>';
  h+='<div class="card"><h2>Tus RM</h2><p class="mut">Punto de partida de las cargas en barra. Cuando hay historial, manda tu última sesión.</p><table><tbody>'+[['sentadilla','Sentadilla trasera'],['banca','Press banca'],['pm','Peso muerto'],['remo','Remo con barra prono']].map(([k,l])=>'<tr><td>'+l+'</td><td class="n"><input type="number" inputmode="decimal" step="any" data-cfg="rm" data-k="'+k+'" value="'+S.cfg.rm[k]+'"> kg</td></tr>').join('')+'</tbody></table></div>';
  h+='<div class="card"><h2>Series por músculo</h2><p class="mut">Meta semanal (directas = 1, indirectas = 0,5). Cambiar la meta escala las series del ejercicio principal de ese músculo.</p><table><thead><tr><th>Músculo</th><th class="n">Base</th><th class="n">Meta</th><th class="n">Esta semana</th></tr></thead><tbody>'+Object.keys(MUSC).map(m=>'<tr><td>'+MUSC[m]+'</td><td class="n">'+nf(b[m]||0)+'</td><td class="n"><input type="number" inputmode="numeric" data-cfg="meta" data-k="'+m+'" value="'+em[m]+'"></td><td class="n">'+nf(tg[m]||0)+'</td></tr>').join('')+'</tbody></table><button data-act="metareset" style="margin-top:8px">Volver a la base</button></div>';
  const used=[...new Set(SPLITS[S.cfg.dias].flatMap(t=>t.s.map(x=>x[0])))];
@@ -466,6 +467,7 @@ document.addEventListener('change',ev=>{
  else if(t.dataset.f){const s=A.items[+t.dataset.i].sets[+t.dataset.j];s[t.dataset.f]=t.value===''?'':Number(t.value);save();return}
  else if(t.dataset.cfg==='rm'){const x=Number(t.value);if(x>0)S.cfg.rm[t.dataset.k]=x}
  else if(t.dataset.cfg==='meta'){const x=Math.round(Number(t.value));if(x>=2&&x<=30)S.cfg.metas[t.dataset.k]=x}
+ else if(t.dataset.cfg==='meso'){if(t.value)S.cfg.mesoStart=ymd(mon(pd(t.value)))}
  else if(t.dataset.cfg==='pref')S.cfg.pref[t.dataset.k]=t.value;
  else if(t.id==='nota'){A.nota=t.value;save();return}
  else if(t.id==='impfile'&&t.files[0]){t.files[0].text().then(x=>{$('#imptxt').value=x});return}
