@@ -201,7 +201,7 @@ const CONFLICT={SQ:['HINGE'],HINGE:['SQ']};
 
 /* ---------- estado ---------- */
 let S=null,view='hoy',restT=null,importEval=null,exportTxt='',exportName='resumen_semana.json';
-const defState=()=>({v:1,cfg:{dias:5,rm:{sentadilla:135,banca:85,pm:160,remo:90},mesoStart:ymd(mon(new Date())),metas:{},pref:{},cargaObj:{},left:{},minSesion:75,cardio:20},sessions:[],active:null,medidas:[],versions:[]});
+const defState=()=>({v:1,cfg:{dias:5,rm:{sentadilla:135,banca:85,pm:160,remo:90},mesoStart:ymd(mon(new Date())),metas:{},pref:{},cargaObj:{},left:{},minSesion:75,cardio:20,tiempoSes:{}},sessions:[],active:null,medidas:[],versions:[]});
 const DB={db:null,
  open(){return new Promise(res=>{try{const r=indexedDB.open('hipertrofia',1);r.onupgradeneeded=()=>r.result.createObjectStore('kv');r.onsuccess=()=>{this.db=r.result;res()};r.onerror=()=>res()}catch(e){res()}})},
  get(k){if(!this.db){try{const v=localStorage.getItem('hip_'+k);return Promise.resolve(v?JSON.parse(v):undefined)}catch(e){return Promise.resolve(undefined)}}
@@ -291,8 +291,8 @@ function mkItem(sl,wi){
  const sd=SLOT[sl.slot],q=rirT(sl.ex,wi),g=sugg(sl.ex,sd.r[0],q);
  return{k:sl.k,slot:sl.slot,ex:sl.ex,rest:sl.rest||sd.d,q,sug:g.kg,why:g.why,sets:Array.from({length:sl.sets},()=>({kg:g.kg??'',reps:sd.r[0],rir:q,done:false}))};
 }
-function fit(slots){
- const T=(S.cfg.minSesion??75)-(S.cfg.cardio??20);
+function fit(slots,tot){
+ const T=(tot??S.cfg.minSesion??75)-(S.cfg.cardio??20);
  const est=(sl,sc)=>{let first=true;return sl.reduce((a,x)=>{const E=EX[x.ex],d=SLOT[x.slot].d,fl=E.c?120:60,r=Math.max(fl,Math.round(d*sc/15)*15);
    let w=0;if(E.c){w=E.t==='barra'?(first?6:3):1.5;first=false}x.rest=r;return a+w+x.sets*(40+r)/60},0)};
  let sl=slots.map(x=>({...x})),sc=1,m=est(sl,sc),note=[];
@@ -324,7 +324,7 @@ function vHoy(){
  if(!W.plan.length)h+='<div class="card"><h3>'+(W.left<=0&&W.pendN?'Sin días disponibles':'Semana completa')+'</h3><p class="mut">'+(W.pendN?'Si tienes un día extra, súbelo con el botón +.':'Cumpliste el volumen de la semana. Toca caminata en pendiente o descanso.')+'</p></div>';
  W.plan.forEach((p,i)=>{
   const mus=[...new Set(p.slots.flatMap(sl=>primM(sl.ex).filter(m=>MUSC[m])))];
-  const F=fit(p.slots);h+='<div class="card"><h3>'+esc(p.n)+'</h3><p class="mut" style="margin:2px 0">≈ '+F.min+' min de pesas + '+(S.cfg.cardio??20)+' min de caminata'+(F.note?' · '+esc(F.note)+' para calzar en '+S.cfg.minSesion+' min':'')+'</p><div class="chips">'+mus.map(m=>'<span class="chip">'+MUSC[m]+'</span>').join('')+'</div><p class="mut" style="margin:0 0 10px">'+F.slots.map(sl=>esc(EX[sl.ex].n)+' '+sl.sets+'×').join(' · ')+'</p><button class="pri" data-act="start" data-i="'+i+'">Empezar</button></div>';
+  const key=W.wk+'|'+p.id,tot=(S.cfg.tiempoSes||{})[key]??S.cfg.minSesion,F=fit(p.slots,tot);h+='<div class="card"><h3>'+(i===0?'<span class="tag" style="font:600 14px Barlow,sans-serif;vertical-align:middle">Próxima</span> ':'')+esc(p.n)+'</h3><div class="row" style="margin:6px 0"><label class="grow" for="ts'+i+'">Tiempo disponible ese día</label><input type="number" inputmode="numeric" id="ts'+i+'" data-cfg="tses" data-k="'+esc(key)+'" value="'+tot+'" style="width:5em;text-align:right"> min</div><p class="mut" style="margin:2px 0">≈ '+F.min+' min de pesas + '+(S.cfg.cardio??20)+' min de caminata'+(F.note?' · '+esc(F.note)+' para calzar en '+tot+' min':'')+(F.min>tot-(S.cfg.cardio??20)?'<br><b class="bad">No alcanza a calzar: acorta la caminata o deja esta sesión para un día con más tiempo.</b>':'')+'</p><div class="chips">'+mus.map(m=>'<span class="chip">'+MUSC[m]+'</span>').join('')+'</div><p class="mut" style="margin:0 0 10px">'+F.slots.map(sl=>esc(EX[sl.ex].n)+' '+sl.sets+'×').join(' · ')+'</p><button class="pri" data-act="start" data-i="'+i+'">Empezar</button></div>';
  });
  h+='<div class="card"><h3>Cardio</h3><p class="mut" style="margin:4px 0 0">Al final de cada sesión: caminata en pendiente, 8–12% a 4,5–5,5 km/h, sin apoyarte en las barandas. La duración se ajusta en Plan → Tiempo por sesión.</p></div>';
  return h;
@@ -362,7 +362,7 @@ function vHist(){
 function vPlan(){
  const now=new Date(),wi=mesoIdx(now),sp=split(wi),tg=targets(sp),b=baseSums(S.cfg.dias),em=effMeta();
  let h='<div class="card"><h2>Días por semana</h2><div class="seg">'+[2,3,4,5].map(d=>'<button data-act="dias" data-v="'+d+'" class="'+(S.cfg.dias===d?'on':'')+'">'+d+'</button>').join('')+'</div><p class="mut">Al cambiarlo, la semana se reorganiza con lo que ya hiciste.</p></div>';
- h+='<div class="card"><h2>Tiempo por sesión</h2><table><tbody><tr><td>Tiempo total en el gym</td><td class="n"><input type="number" inputmode="numeric" data-cfg="tiempo" data-k="minSesion" value="'+(S.cfg.minSesion??75)+'"> min</td></tr><tr><td>Caminata en pendiente al final</td><td class="n"><input type="number" inputmode="numeric" data-cfg="tiempo" data-k="cardio" value="'+(S.cfg.cardio??20)+'"> min</td></tr></tbody></table><p class="mut">Si las pesas no caben en el tiempo restante, la app acorta descansos (mínimo 2 min en básicos y 1 min en aislamientos) y, si aún no alcanza, quita series de aislamientos primero.</p></div>';
+ h+='<div class="card"><h2>Tiempo por sesión</h2><table><tbody><tr><td>Tiempo habitual en el gym (cada sesión se puede cambiar en Hoy)</td><td class="n"><input type="number" inputmode="numeric" data-cfg="tiempo" data-k="minSesion" value="'+(S.cfg.minSesion??75)+'"> min</td></tr><tr><td>Caminata en pendiente al final</td><td class="n"><input type="number" inputmode="numeric" data-cfg="tiempo" data-k="cardio" value="'+(S.cfg.cardio??20)+'"> min</td></tr></tbody></table><p class="mut">Si las pesas no caben en el tiempo restante, la app acorta descansos (mínimo 2 min en básicos y 1 min en aislamientos) y, si aún no alcanza, quita series de aislamientos primero.</p></div>';
  h+='<div class="card"><h2>Mesociclo</h2><p><label for="msd">Inicio del mesociclo (se ajusta al lunes de esa semana)</label><br><input type="date" id="msd" data-cfg="meso" value="'+esc(S.cfg.mesoStart)+'" style="width:100%"></p><p>'+(preStart()?'Comienza el '+esc(dmy(S.cfg.mesoStart))+'. Hasta entonces la app usa las cargas de S1.':'Semana '+(wi+1)+' de 5 · inicio '+esc(dmy(S.cfg.mesoStart)))+'</p><p class="mut">S1–S4 carga (RIR básicos 3→2→2→1, aislamientos 2→2→1→0; S3–S4 +1 serie en aislamientos). S5 descarga: mitad de series, RIR 4.</p><div class="row"><button data-act="meso" data-v="reset">Esta semana = S1</button><button data-act="meso" data-v="adel">Descarga la próxima semana</button><button data-act="meso" data-v="pos">Posponer descarga 1 semana</button></div></div>';
  h+='<div class="card"><h2>Tus RM</h2><p class="mut">Punto de partida de las cargas en barra. Cuando hay historial, manda tu última sesión.</p><table><tbody>'+[['sentadilla','Sentadilla trasera'],['banca','Press banca'],['pm','Peso muerto'],['remo','Remo con barra prono']].map(([k,l])=>'<tr><td>'+l+'</td><td class="n"><input type="number" inputmode="decimal" step="any" data-cfg="rm" data-k="'+k+'" value="'+S.cfg.rm[k]+'"> kg</td></tr>').join('')+'</tbody></table></div>';
  h+='<div class="card"><h2>Series por músculo</h2><p class="mut">Meta semanal (directas = 1, indirectas = 0,5). Cambiar la meta escala las series del ejercicio principal de ese músculo.</p><table><thead><tr><th>Músculo</th><th class="n">Base</th><th class="n">Meta</th><th class="n">Esta semana</th></tr></thead><tbody>'+Object.keys(MUSC).map(m=>'<tr><td>'+MUSC[m]+'</td><td class="n">'+nf(b[m]||0)+'</td><td class="n"><input type="number" inputmode="numeric" data-cfg="meta" data-k="'+m+'" value="'+em[m]+'"></td><td class="n">'+nf(tg[m]||0)+'</td></tr>').join('')+'</tbody></table><button data-act="metareset" style="margin-top:8px">Volver a la base</button></div>';
@@ -453,7 +453,7 @@ document.addEventListener('click',ev=>{
  if(a==='go'){view=v;render();scrollTo(0,0);return}
  if(a==='left'){const W=week();S.cfg.left[W.wk]=Math.max(0,Math.min(7,W.left+Number(v)))}
  if(a==='leftauto'){delete S.cfg.left[ymd(mon(new Date()))]}
- if(a==='start'){const W=week(),p=W.plan[i];S.active={id:Date.now().toString(36),n:p.n,tpl:[...new Set(p.slots.map(sl=>sl.k.split('-').slice(0,2).join('-')))],date:ymd(new Date()),ready:{sueno:3,energia:3,dolor:1},nota:'',items:fit(p.slots).slots.map(sl=>mkItem(sl,W.wi)),cardio:{min:S.cfg.cardio??20,done:false}};scrollTo(0,0)}
+ if(a==='start'){const W=week(),p=W.plan[i];S.active={id:Date.now().toString(36),n:p.n,tpl:[...new Set(p.slots.map(sl=>sl.k.split('-').slice(0,2).join('-')))],date:ymd(new Date()),ready:{sueno:3,energia:3,dolor:1},nota:'',items:fit(p.slots,(S.cfg.tiempoSes||{})[W.wk+'|'+p.id]??S.cfg.minSesion).slots.map(sl=>mkItem(sl,W.wi)),cardio:{min:S.cfg.cardio??20,done:false}};scrollTo(0,0)}
  if(a==='ready')A.ready[b.dataset.k]=Number(v);
  if(a==='cdone'){A.cardio=A.cardio||{min:20,done:false};A.cardio.done=!A.cardio.done}
  if(a==='done'){const s=A.items[i].sets[+b.dataset.j];s.done=!s.done;if(s.done)startRest(A.items[i].rest||SLOT[A.items[i].slot].d)}
@@ -489,6 +489,7 @@ document.addEventListener('change',ev=>{
  else if(t.dataset.cfg==='pref')S.cfg.pref[t.dataset.k]=t.value;
  else if(t.id==='nota'){A.nota=t.value;save();return}
  else if(t.id==='cmin'){A.cardio=A.cardio||{done:false};A.cardio.min=Number(t.value)||0;save();return}
+ else if(t.dataset.cfg==='tses'){const x=Number(t.value);S.cfg.tiempoSes=S.cfg.tiempoSes||{};if(x>0)S.cfg.tiempoSes[t.dataset.k]=x;else delete S.cfg.tiempoSes[t.dataset.k]}
  else if(t.dataset.cfg==='tiempo'){const x=Number(t.value);if(x>=0)S.cfg[t.dataset.k]=x}
  else if(t.id==='impfile'&&t.files[0]){t.files[0].text().then(x=>{$('#imptxt').value=x});return}
  else if(t.id==='bkfile'&&t.files[0]){t.files[0].text().then(x=>{try{const o=JSON.parse(x);if(!o.cfg||!Array.isArray(o.sessions))throw 0;S=Object.assign(defState(),o);save();render();alertLine('Respaldo restaurado.')}catch(e){alertLine('El archivo no es un respaldo válido.')}});return}
