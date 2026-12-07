@@ -201,7 +201,7 @@ const CONFLICT={SQ:['HINGE'],HINGE:['SQ']};
 
 /* ---------- estado ---------- */
 let S=null,view='hoy',restT=null,importEval=null,exportTxt='',exportName='resumen_semana.json';
-const defState=()=>({v:1,cfg:{dias:5,rm:{sentadilla:135,banca:85,pm:160,remo:90},mesoStart:ymd(mon(new Date())),metas:{},pref:{},cargaObj:{},left:{}},sessions:[],active:null,medidas:[],versions:[]});
+const defState=()=>({v:1,cfg:{dias:5,rm:{sentadilla:135,banca:85,pm:160,remo:90},mesoStart:ymd(mon(new Date())),metas:{},pref:{},cargaObj:{},left:{},minSesion:75,cardio:20},sessions:[],active:null,medidas:[],versions:[]});
 const DB={db:null,
  open(){return new Promise(res=>{try{const r=indexedDB.open('hipertrofia',1);r.onupgradeneeded=()=>r.result.createObjectStore('kv');r.onsuccess=()=>{this.db=r.result;res()};r.onerror=()=>res()}catch(e){res()}})},
  get(k){if(!this.db){try{const v=localStorage.getItem('hip_'+k);return Promise.resolve(v?JSON.parse(v):undefined)}catch(e){return Promise.resolve(undefined)}}
@@ -289,7 +289,19 @@ function sugg(ex,r,q,ignoreObj){
 }
 function mkItem(sl,wi){
  const sd=SLOT[sl.slot],q=rirT(sl.ex,wi),g=sugg(sl.ex,sd.r[0],q);
- return{k:sl.k,slot:sl.slot,ex:sl.ex,q,sug:g.kg,why:g.why,sets:Array.from({length:sl.sets},()=>({kg:g.kg??'',reps:sd.r[0],rir:q,done:false}))};
+ return{k:sl.k,slot:sl.slot,ex:sl.ex,rest:sl.rest||sd.d,q,sug:g.kg,why:g.why,sets:Array.from({length:sl.sets},()=>({kg:g.kg??'',reps:sd.r[0],rir:q,done:false}))};
+}
+function fit(slots){
+ const T=(S.cfg.minSesion??75)-(S.cfg.cardio??20);
+ const est=(sl,sc)=>{let first=true;return sl.reduce((a,x)=>{const E=EX[x.ex],d=SLOT[x.slot].d,fl=E.c?120:60,r=Math.max(fl,Math.round(d*sc/15)*15);
+   let w=0;if(E.c){w=E.t==='barra'?(first?6:3):1.5;first=false}x.rest=r;return a+w+x.sets*(40+r)/60},0)};
+ let sl=slots.map(x=>({...x})),sc=1,m=est(sl,sc),note=[];
+ while(m>T&&sc>0.4){sc-=0.05;m=est(sl,sc)}
+ if(sc<1)note.push('descansos acortados');
+ let cut=0;
+ while(m>T){const c=[...sl].reverse().find(x=>!EX[x.ex].c&&x.sets>2)||[...sl].reverse().find(x=>EX[x.ex].c&&x.sets>3);if(!c)break;c.sets--;cut++;m=est(sl,sc)}
+ if(cut)note.push(cut+' serie(s) menos');
+ return{slots:sl,min:Math.round(m),note:note.join(' y ')};
 }
 function effMeta(){const b=baseSums(S.cfg.dias),o={};for(const m in MUSC)o[m]=S.cfg.metas[m]??Math.round(b[m]||0);return o}
 
@@ -312,9 +324,9 @@ function vHoy(){
  if(!W.plan.length)h+='<div class="card"><h3>'+(W.left<=0&&W.pendN?'Sin días disponibles':'Semana completa')+'</h3><p class="mut">'+(W.pendN?'Si tienes un día extra, súbelo con el botón +.':'Cumpliste el volumen de la semana. Toca caminata en pendiente o descanso.')+'</p></div>';
  W.plan.forEach((p,i)=>{
   const mus=[...new Set(p.slots.flatMap(sl=>primM(sl.ex).filter(m=>MUSC[m])))];
-  h+='<div class="card"><h3>'+esc(p.n)+'</h3><div class="chips">'+mus.map(m=>'<span class="chip">'+MUSC[m]+'</span>').join('')+'</div><p class="mut" style="margin:0 0 10px">'+p.slots.map(sl=>esc(EX[sl.ex].n)+' '+sl.sets+'×').join(' · ')+'</p><button class="pri" data-act="start" data-i="'+i+'">Empezar</button></div>';
+  const F=fit(p.slots);h+='<div class="card"><h3>'+esc(p.n)+'</h3><p class="mut" style="margin:2px 0">≈ '+F.min+' min de pesas + '+(S.cfg.cardio??20)+' min de caminata'+(F.note?' · '+esc(F.note)+' para calzar en '+S.cfg.minSesion+' min':'')+'</p><div class="chips">'+mus.map(m=>'<span class="chip">'+MUSC[m]+'</span>').join('')+'</div><p class="mut" style="margin:0 0 10px">'+F.slots.map(sl=>esc(EX[sl.ex].n)+' '+sl.sets+'×').join(' · ')+'</p><button class="pri" data-act="start" data-i="'+i+'">Empezar</button></div>';
  });
- h+='<div class="card"><h3>Cardio</h3><p class="mut" style="margin:4px 0 0">Caminata en pendiente 20–30 min, 8–12% a 4,5–5,5 km/h, sin apoyarte en las barandas. 3–4 veces por semana, después de torso o en días libres; evítala justo antes de pierna.</p></div>';
+ h+='<div class="card"><h3>Cardio</h3><p class="mut" style="margin:4px 0 0">Al final de cada sesión: caminata en pendiente, 8–12% a 4,5–5,5 km/h, sin apoyarte en las barandas. La duración se ajusta en Plan → Tiempo por sesión.</p></div>';
  return h;
 }
 function vSession(){
@@ -324,11 +336,12 @@ function vSession(){
  A.items.forEach((it,i)=>{
   const sd=SLOT[it.slot],E=EX[it.ex],unit=E.t==='corp'?'lastre kg':E.t==='asist'?'asist. kg':'kg';
   h+='<section class="ex"><select data-act="alt" data-i="'+i+'" aria-label="'+esc(sd.n)+'">'+sd.a.map(a=>'<option value="'+a+'"'+(a===it.ex?' selected':'')+'>'+esc(EX[a].n)+'</option>').join('')+'</select>';
-  h+='<p class="tg">'+it.sets.length+' × '+sd.r[0]+'–'+sd.r[1]+' · RIR '+it.q+' · '+(it.sug!=null?'<b>sugerido '+nf(it.sug)+' kg</b>':'<b>carga libre</b>')+'<br><span class="mut">'+esc(it.why)+' · descanso '+nf(Math.round(sd.d/60*10)/10)+' min</span></p>';
+  h+='<p class="tg">'+it.sets.length+' × '+sd.r[0]+'–'+sd.r[1]+' · RIR '+it.q+' · '+(it.sug!=null?'<b>sugerido '+nf(it.sug)+' kg</b>':'<b>carga libre</b>')+'<br><span class="mut">'+esc(it.why)+' · descanso '+nf(Math.round((it.rest||sd.d)/60*10)/10)+' min</span></p>';
   h+='<div class="sets"><div class="set hd"><span></span><span>'+unit+'</span><span>reps</span><span>RIR</span><span></span></div>';
   it.sets.forEach((s,j)=>{h+='<div class="set'+(s.done?' ok':'')+'"><span class="mut">'+(j+1)+'</span>'+['kg','reps','rir'].map(f=>'<input type="number" inputmode="decimal" step="any" min="0" data-f="'+f+'" data-i="'+i+'" data-j="'+j+'" value="'+esc(s[f])+'" aria-label="'+f+' serie '+(j+1)+'">').join('')+'<button class="chk" data-act="done" data-i="'+i+'" data-j="'+j+'" aria-label="Marcar serie">✓</button></div>'});
   h+='</div><div class="row" style="margin-top:8px"><button data-act="addset" data-i="'+i+'">+ serie</button><button data-act="rmset" data-i="'+i+'">− serie</button></div></section>';
  });
+ const C=A.cardio||{min:20,done:false};h+='<section class="ex"><h3>Caminata en pendiente</h3><p class="tg">8–12% de inclinación, 4,5–5,5 km/h, sin apoyarte en las barandas.</p><div class="row"><label class="row grow"><span>Minutos</span><input type="number" inputmode="numeric" id="cmin" value="'+esc(C.min)+'" style="width:5em"></label><button class="chk" data-act="cdone" style="width:52px'+(C.done?';background:var(--ok);border-color:var(--ok);color:#fff':'')+'" aria-label="Marcar caminata">✓</button></div></section>';
  h+='<div class="card"><label for="nota" class="mut">Nota de la sesión</label><textarea id="nota" style="min-height:70px">'+esc(A.nota)+'</textarea></div>';
  h+='<div class="row"><button class="pri grow" data-act="finish">Terminar sesión</button><button data-act="cancel" data-confirm="¿Descartar? toca de nuevo">Descartar</button></div>';
  return h;
@@ -340,7 +353,7 @@ function vHist(){
  exs.forEach(ex=>{const L=S.sessions.filter(s=>s.items.some(i=>i.ex===ex&&i.sets.length));const v=L.map(s=>Math.max(...s.items.filter(i=>i.ex===ex).flatMap(i=>i.sets.map(e1))));const a=v[v.length-1],b=v[v.length-2];const ch=b?((a-b)/b*100):null;h+='<tr><td>'+esc(EX[ex].n)+'</td><td class="n">'+nf(Math.round(a*2)/2)+'</td><td class="n '+(ch==null?'':ch>=0?'good':'bad')+'">'+(ch==null?'–':(ch>=0?'+':'')+nf(Math.round(ch*10)/10)+'%')+'</td></tr>'});
  h+='</tbody></table></div>';
  [...S.sessions].reverse().forEach(s=>{
-  h+='<div class="card"><details><summary>'+esc(dmy(s.date))+' · '+esc(s.n)+'</summary><p class="mut">Sueño '+s.ready.sueno+' · Energía '+s.ready.energia+' · Dolor '+s.ready.dolor+(s.nota?'<br>'+esc(s.nota):'')+'</p>';
+  h+='<div class="card"><details><summary>'+esc(dmy(s.date))+' · '+esc(s.n)+'</summary><p class="mut">'+(s.cardio?'Caminata '+s.cardio+' min · ':'')+'Sueño '+s.ready.sueno+' · Energía '+s.ready.energia+' · Dolor '+s.ready.dolor+(s.nota?'<br>'+esc(s.nota):'')+'</p>';
   s.items.forEach(it=>{h+='<p style="margin:6px 0"><b>'+esc(EX[it.ex]?.n||it.ex)+'</b><br><span class="mut">'+it.sets.map(x=>nf(x[0])+'×'+x[1]+' @'+x[2]).join(' · ')+'</span></p>'});
   h+='<button data-act="delses" data-id="'+esc(s.id)+'" data-confirm="¿Borrar? toca de nuevo">Borrar sesión</button></details></div>';
  });
@@ -349,6 +362,7 @@ function vHist(){
 function vPlan(){
  const now=new Date(),wi=mesoIdx(now),sp=split(wi),tg=targets(sp),b=baseSums(S.cfg.dias),em=effMeta();
  let h='<div class="card"><h2>Días por semana</h2><div class="seg">'+[2,3,4,5].map(d=>'<button data-act="dias" data-v="'+d+'" class="'+(S.cfg.dias===d?'on':'')+'">'+d+'</button>').join('')+'</div><p class="mut">Al cambiarlo, la semana se reorganiza con lo que ya hiciste.</p></div>';
+ h+='<div class="card"><h2>Tiempo por sesión</h2><table><tbody><tr><td>Tiempo total en el gym</td><td class="n"><input type="number" inputmode="numeric" data-cfg="tiempo" data-k="minSesion" value="'+(S.cfg.minSesion??75)+'"> min</td></tr><tr><td>Caminata en pendiente al final</td><td class="n"><input type="number" inputmode="numeric" data-cfg="tiempo" data-k="cardio" value="'+(S.cfg.cardio??20)+'"> min</td></tr></tbody></table><p class="mut">Si las pesas no caben en el tiempo restante, la app acorta descansos (mínimo 2 min en básicos y 1 min en aislamientos) y, si aún no alcanza, quita series de aislamientos primero.</p></div>';
  h+='<div class="card"><h2>Mesociclo</h2><p><label for="msd">Inicio del mesociclo (se ajusta al lunes de esa semana)</label><br><input type="date" id="msd" data-cfg="meso" value="'+esc(S.cfg.mesoStart)+'" style="width:100%"></p><p>'+(preStart()?'Comienza el '+esc(dmy(S.cfg.mesoStart))+'. Hasta entonces la app usa las cargas de S1.':'Semana '+(wi+1)+' de 5 · inicio '+esc(dmy(S.cfg.mesoStart)))+'</p><p class="mut">S1–S4 carga (RIR básicos 3→2→2→1, aislamientos 2→2→1→0; S3–S4 +1 serie en aislamientos). S5 descarga: mitad de series, RIR 4.</p><div class="row"><button data-act="meso" data-v="reset">Esta semana = S1</button><button data-act="meso" data-v="adel">Descarga la próxima semana</button><button data-act="meso" data-v="pos">Posponer descarga 1 semana</button></div></div>';
  h+='<div class="card"><h2>Tus RM</h2><p class="mut">Punto de partida de las cargas en barra. Cuando hay historial, manda tu última sesión.</p><table><tbody>'+[['sentadilla','Sentadilla trasera'],['banca','Press banca'],['pm','Peso muerto'],['remo','Remo con barra prono']].map(([k,l])=>'<tr><td>'+l+'</td><td class="n"><input type="number" inputmode="decimal" step="any" data-cfg="rm" data-k="'+k+'" value="'+S.cfg.rm[k]+'"> kg</td></tr>').join('')+'</tbody></table></div>';
  h+='<div class="card"><h2>Series por músculo</h2><p class="mut">Meta semanal (directas = 1, indirectas = 0,5). Cambiar la meta escala las series del ejercicio principal de ese músculo.</p><table><thead><tr><th>Músculo</th><th class="n">Base</th><th class="n">Meta</th><th class="n">Esta semana</th></tr></thead><tbody>'+Object.keys(MUSC).map(m=>'<tr><td>'+MUSC[m]+'</td><td class="n">'+nf(b[m]||0)+'</td><td class="n"><input type="number" inputmode="numeric" data-cfg="meta" data-k="'+m+'" value="'+em[m]+'"></td><td class="n">'+nf(tg[m]||0)+'</td></tr>').join('')+'</tbody></table><button data-act="metareset" style="margin-top:8px">Volver a la base</button></div>';
@@ -381,7 +395,7 @@ function exportWeek(off){
  const r1=x=>Math.round(x*10)/10;
  const o={formato:'hipertrofia-resumen',version:1,generado:ymd(new Date()),semana_inicio:a,semana_meso:wi+1,es_descarga:wi===4,dias_por_semana:S.cfg.dias,sesiones_realizadas:ses.length,
   rm:S.cfg.rm,metas_series:effMeta(),series_objetivo_semana:Object.fromEntries(Object.keys(MUSC).map(m=>[m,r1(tgt[m]||0)])),series_hechas:Object.fromEntries(Object.keys(MUSC).map(m=>[m,r1(cred[m]||0)])),
-  sesiones:ses.map(s=>({fecha:s.date,nombre:s.n,estado:s.ready,nota:s.nota||'',ejercicios:s.items.map(i=>({patron:i.slot,ejercicio:i.ex,rir_objetivo:i.q,series_kg_reps_rir:i.sets}))})),
+  sesiones:ses.map(s=>({fecha:s.date,nombre:s.n,caminata_min:s.cardio||0,estado:s.ready,nota:s.nota||'',ejercicios:s.items.map(i=>({patron:i.slot,ejercicio:i.ex,rir_objetivo:i.q,series_kg_reps_rir:i.sets}))})),
   e1rm:e,medidas:S.medidas.slice(-4),preferencias:Object.fromEntries(Object.keys(SLOT).map(s=>[s,exFor(s)])),alternativas:Object.fromEntries(Object.entries(SLOT).map(([k,v])=>[k,v.a])),
   limites:{meta_series:'4 a 24 y máximo ±4 respecto de la actual',carga_objetivo:'máximo ±10% respecto de la sugerida',rm:'máximo ±7,5%'}};
  return JSON.stringify(o,null,1);
@@ -439,15 +453,16 @@ document.addEventListener('click',ev=>{
  if(a==='go'){view=v;render();scrollTo(0,0);return}
  if(a==='left'){const W=week();S.cfg.left[W.wk]=Math.max(0,Math.min(7,W.left+Number(v)))}
  if(a==='leftauto'){delete S.cfg.left[ymd(mon(new Date()))]}
- if(a==='start'){const W=week(),p=W.plan[i];S.active={id:Date.now().toString(36),n:p.n,tpl:[...new Set(p.slots.map(sl=>sl.k.split('-').slice(0,2).join('-')))],date:ymd(new Date()),ready:{sueno:3,energia:3,dolor:1},nota:'',items:p.slots.map(sl=>mkItem(sl,W.wi))};scrollTo(0,0)}
+ if(a==='start'){const W=week(),p=W.plan[i];S.active={id:Date.now().toString(36),n:p.n,tpl:[...new Set(p.slots.map(sl=>sl.k.split('-').slice(0,2).join('-')))],date:ymd(new Date()),ready:{sueno:3,energia:3,dolor:1},nota:'',items:fit(p.slots).slots.map(sl=>mkItem(sl,W.wi)),cardio:{min:S.cfg.cardio??20,done:false}};scrollTo(0,0)}
  if(a==='ready')A.ready[b.dataset.k]=Number(v);
- if(a==='done'){const s=A.items[i].sets[+b.dataset.j];s.done=!s.done;if(s.done)startRest(SLOT[A.items[i].slot].d)}
+ if(a==='cdone'){A.cardio=A.cardio||{min:20,done:false};A.cardio.done=!A.cardio.done}
+ if(a==='done'){const s=A.items[i].sets[+b.dataset.j];s.done=!s.done;if(s.done)startRest(A.items[i].rest||SLOT[A.items[i].slot].d)}
  if(a==='addset'){const it=A.items[i],l=it.sets[it.sets.length-1]||{kg:it.sug??'',reps:SLOT[it.slot].r[0],rir:it.q};it.sets.push({kg:l.kg,reps:l.reps,rir:l.rir,done:false})}
  if(a==='rmset'){const it=A.items[i];if(it.sets.length>1&&!it.sets[it.sets.length-1].done)it.sets.pop()}
  if(a==='finish'){
   const items=A.items.map(it=>({k:it.k,slot:it.slot,ex:it.ex,q:it.q,sets:it.sets.filter(s=>s.done&&s.kg!==''&&s.reps!=='').map(s=>[Number(s.kg),Number(s.reps),Number(s.rir)||0])})).filter(it=>it.sets.length);
   if(!items.length){b.textContent='Marca al menos una serie con ✓';return}
-  S.sessions.push({id:A.id,date:A.date,n:A.n,tpl:A.tpl,ready:A.ready,nota:A.nota,items});S.sessions.sort((x,y)=>x.date<y.date?-1:x.date>y.date?1:0);
+  S.sessions.push({id:A.id,date:A.date,n:A.n,tpl:A.tpl,cardio:A.cardio&&A.cardio.done?Number(A.cardio.min)||0:0,ready:A.ready,nota:A.nota,items});S.sessions.sort((x,y)=>x.date<y.date?-1:x.date>y.date?1:0);
   items.forEach(it=>delete S.cfg.cargaObj[it.ex]);S.active=null;$('#rest').hidden=true;clearInterval(restT);scrollTo(0,0)}
  if(a==='cancel'){S.active=null;$('#rest').hidden=true;clearInterval(restT)}
  if(a==='rest'){if(v==='0'){clearInterval(restT);$('#rest').hidden=true}else{const end=Number($('#rest').dataset.end)+30000;startRest(Math.max(0,(end-Date.now())/1000))}return}
@@ -473,6 +488,8 @@ document.addEventListener('change',ev=>{
  else if(t.dataset.cfg==='meso'){if(t.value)S.cfg.mesoStart=ymd(mon(pd(t.value)))}
  else if(t.dataset.cfg==='pref')S.cfg.pref[t.dataset.k]=t.value;
  else if(t.id==='nota'){A.nota=t.value;save();return}
+ else if(t.id==='cmin'){A.cardio=A.cardio||{done:false};A.cardio.min=Number(t.value)||0;save();return}
+ else if(t.dataset.cfg==='tiempo'){const x=Number(t.value);if(x>=0)S.cfg[t.dataset.k]=x}
  else if(t.id==='impfile'&&t.files[0]){t.files[0].text().then(x=>{$('#imptxt').value=x});return}
  else if(t.id==='bkfile'&&t.files[0]){t.files[0].text().then(x=>{try{const o=JSON.parse(x);if(!o.cfg||!Array.isArray(o.sessions))throw 0;S=Object.assign(defState(),o);save();render();alertLine('Respaldo restaurado.')}catch(e){alertLine('El archivo no es un respaldo válido.')}});return}
  else return;
@@ -484,7 +501,7 @@ function alertLine(m){const p=document.createElement('p');p.className='note';p.t
 /* ---------- inicio ---------- */
 (async()=>{
  await DB.open();
- const st=await DB.get('state');S=st&&st.cfg?Object.assign(defState(),st):defState();
+ const st=await DB.get('state');S=st&&st.cfg?Object.assign(defState(),st):defState();S.cfg=Object.assign(defState().cfg,S.cfg);
  try{navigator.storage&&navigator.storage.persist&&navigator.storage.persist()}catch(e){}
  render();
  if('serviceWorker'in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js',{updateViaCache:'none'}).catch(()=>{});
