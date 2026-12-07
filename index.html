@@ -283,7 +283,9 @@ function sugg(ex,r,q,ignoreObj){
  else if(E.rm){base=S.cfg.rm[E.rm];why='desde tu RM de '+nf(base)+' kg'}
  else if(ex==='rumano'){base=S.cfg.rm.pm*.75;why='estimado desde tu RM de peso muerto; ajusta por RIR'}
  if(!base)return{kg:null,why:'sin historial: elige una carga que deje RIR '+q};
- return{kg:Math.floor(base/(1+(r+q)/30)/E.inc)*E.inc,why};
+ let kg=Math.round(base/(1+(r+q)/30)/E.inc)*E.inc;
+ if(h){const last=Math.max(...h.sets.map(s=>s[0]));if(kg<last&&h.sets.every(s=>s[1]>=r&&s[2]>=q))kg=last}
+ return{kg,why};
 }
 function mkItem(sl,wi){
  const sd=SLOT[sl.slot],q=rirT(sl.ex,wi),g=sugg(sl.ex,sd.r[0],q);
@@ -322,7 +324,7 @@ function vSession(){
  A.items.forEach((it,i)=>{
   const sd=SLOT[it.slot],E=EX[it.ex],unit=E.t==='corp'?'lastre kg':E.t==='asist'?'asist. kg':'kg';
   h+='<section class="ex"><select data-act="alt" data-i="'+i+'" aria-label="'+esc(sd.n)+'">'+sd.a.map(a=>'<option value="'+a+'"'+(a===it.ex?' selected':'')+'>'+esc(EX[a].n)+'</option>').join('')+'</select>';
-  h+='<p class="tg">'+it.sets.length+' × '+sd.r[0]+'–'+sd.r[1]+' · RIR '+it.q+' · '+(it.sug!=null?'<b>sugerido '+nf(it.sug)+' kg</b>':'<b>carga libre</b>')+'<br><span class="mut">'+esc(it.why)+' · descanso '+Math.round(sd.d/60*10)/10+' min</span></p>';
+  h+='<p class="tg">'+it.sets.length+' × '+sd.r[0]+'–'+sd.r[1]+' · RIR '+it.q+' · '+(it.sug!=null?'<b>sugerido '+nf(it.sug)+' kg</b>':'<b>carga libre</b>')+'<br><span class="mut">'+esc(it.why)+' · descanso '+nf(Math.round(sd.d/60*10)/10)+' min</span></p>';
   h+='<div class="sets"><div class="set hd"><span></span><span>'+unit+'</span><span>reps</span><span>RIR</span><span></span></div>';
   it.sets.forEach((s,j)=>{h+='<div class="set'+(s.done?' ok':'')+'"><span class="mut">'+(j+1)+'</span>'+['kg','reps','rir'].map(f=>'<input type="number" inputmode="decimal" step="any" min="0" data-f="'+f+'" data-i="'+i+'" data-j="'+j+'" value="'+esc(s[f])+'" aria-label="'+f+' serie '+(j+1)+'">').join('')+'<button class="chk" data-act="done" data-i="'+i+'" data-j="'+j+'" aria-label="Marcar serie">✓</button></div>'});
   h+='</div><div class="row" style="margin-top:8px"><button data-act="addset" data-i="'+i+'">+ serie</button><button data-act="rmset" data-i="'+i+'">− serie</button></div></section>';
