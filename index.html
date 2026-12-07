@@ -189,11 +189,11 @@ const SPLITS={
    {n:'Torso A',s:[['HPUSH',4],['HPULL',4],['IPUSH',3],['VPULL2',3],['LAT',3],['BI',2],['TRI',2]]},
    {n:'Pierna B',s:[['HINGE',3],['UNI',3],['QISO',3],['HCURL',3],['CALF',3]]},
    {n:'Torso B',s:[['VPULL',4],['VPUSH',3],['CPUSH',3],['HPULL2',3],['LAT',3],['BI',2],['TRI',2]]}],
-5:[{n:'Día 1 · Sentadilla + press banca',s:[['SQ',4],['HPUSH',4],['VPULL2',3],['LAT',3],['CALF',3]]},
-   {n:'Día 2 · Rumano + remo',s:[['RDL',3],['HCURL',3],['HPULL',4],['VPUSH',3],['TRI',3]]},
-   {n:'Día 3 · Prensa + inclinado',s:[['QPRESS',3],['QISO',3],['IPUSH',3],['VPULL',4],['BI',3]]},
-   {n:'Día 4 · Peso muerto + espalda',s:[['HINGE',3],['CALF',3],['HPULL2',3],['LAT',3],['TRI',2]]},
-   {n:'Día 5 · Unilateral + pecho',s:[['UNI',3],['HCURL',3],['CPUSH',3],['BI',2]]}]
+5:[{n:'Día 1 · Sentadilla + empuje',s:[['SQ',4],['HPUSH',4],['VPUSH',3],['LAT',3],['CALF',3],['TRI',2]]},
+   {n:'Día 2 · Isquios + tirón',s:[['RDL',3],['HCURL',3],['HPULL',4],['VPULL2',3],['BI',3]]},
+   {n:'Día 3 · Cuádriceps + empuje',s:[['QPRESS',3],['QISO',3],['IPUSH',3],['LAT',3],['TRI',3]]},
+   {n:'Día 4 · Peso muerto + tirón',s:[['HINGE',3],['CALF',3],['VPULL',4],['HPULL2',3],['BI',2]]},
+   {n:'Día 5 · Unilateral + pecho',s:[['UNI',3],['HCURL',3],['CPUSH',3]]}]
 };
 const RIR_C=[3,2,2,1,4],RIR_I=[2,2,1,0,3];
 const MAXS=24,MAXM=10;
@@ -252,10 +252,10 @@ function redistribute(slots,k){
 }
 function week(){
  const now=new Date(),w0=mon(now),wk=ymd(w0),wi=mesoIdx(now),sp=split(wi),ses=inWeek(w0);
- const done=new Set();ses.forEach(s=>s.items.forEach(it=>{if(it.sets.length)done.add(it.k)}));
+ const tplOf=s=>s.tpl||[...new Set(s.items.map(it=>it.k.split('-').slice(0,2).join('-')))];const doneT=new Set(ses.flatMap(tplOf));
  const cred=credit(ses),tgt=targets(sp);
  const need=ex=>{const p=primM(ex).filter(m=>MUSC[m]);return!p.length||p.some(m=>(tgt[m]||0)-(cred[m]||0)>0.01)};
- const pend=sp.map(t=>({...t,slots:t.slots.filter(sl=>!done.has(sl.k)&&need(sl.ex))})).filter(t=>t.slots.length);
+ const pend=sp.filter(t=>!doneT.has(t.id)).map(t=>({...t,slots:t.slots.filter(sl=>need(sl.ex))})).filter(t=>t.slots.length);
  const trainedToday=ses.some(s=>s.date===ymd(now));
  const daysLeft=7-((now.getDay()+6)%7)-(trainedToday?1:0);
  const auto=Math.max(0,Math.min(S.cfg.dias-ses.length,daysLeft));
@@ -439,7 +439,7 @@ document.addEventListener('click',ev=>{
  if(a==='go'){view=v;render();scrollTo(0,0);return}
  if(a==='left'){const W=week();S.cfg.left[W.wk]=Math.max(0,Math.min(7,W.left+Number(v)))}
  if(a==='leftauto'){delete S.cfg.left[ymd(mon(new Date()))]}
- if(a==='start'){const W=week(),p=W.plan[i];S.active={id:Date.now().toString(36),n:p.n,date:ymd(new Date()),ready:{sueno:3,energia:3,dolor:1},nota:'',items:p.slots.map(sl=>mkItem(sl,W.wi))};scrollTo(0,0)}
+ if(a==='start'){const W=week(),p=W.plan[i];S.active={id:Date.now().toString(36),n:p.n,tpl:[...new Set(p.slots.map(sl=>sl.k.split('-').slice(0,2).join('-')))],date:ymd(new Date()),ready:{sueno:3,energia:3,dolor:1},nota:'',items:p.slots.map(sl=>mkItem(sl,W.wi))};scrollTo(0,0)}
  if(a==='ready')A.ready[b.dataset.k]=Number(v);
  if(a==='done'){const s=A.items[i].sets[+b.dataset.j];s.done=!s.done;if(s.done)startRest(SLOT[A.items[i].slot].d)}
  if(a==='addset'){const it=A.items[i],l=it.sets[it.sets.length-1]||{kg:it.sug??'',reps:SLOT[it.slot].r[0],rir:it.q};it.sets.push({kg:l.kg,reps:l.reps,rir:l.rir,done:false})}
@@ -447,7 +447,7 @@ document.addEventListener('click',ev=>{
  if(a==='finish'){
   const items=A.items.map(it=>({k:it.k,slot:it.slot,ex:it.ex,q:it.q,sets:it.sets.filter(s=>s.done&&s.kg!==''&&s.reps!=='').map(s=>[Number(s.kg),Number(s.reps),Number(s.rir)||0])})).filter(it=>it.sets.length);
   if(!items.length){b.textContent='Marca al menos una serie con ✓';return}
-  S.sessions.push({id:A.id,date:A.date,n:A.n,ready:A.ready,nota:A.nota,items});S.sessions.sort((x,y)=>x.date<y.date?-1:x.date>y.date?1:0);
+  S.sessions.push({id:A.id,date:A.date,n:A.n,tpl:A.tpl,ready:A.ready,nota:A.nota,items});S.sessions.sort((x,y)=>x.date<y.date?-1:x.date>y.date?1:0);
   items.forEach(it=>delete S.cfg.cargaObj[it.ex]);S.active=null;$('#rest').hidden=true;clearInterval(restT);scrollTo(0,0)}
  if(a==='cancel'){S.active=null;$('#rest').hidden=true;clearInterval(restT)}
  if(a==='rest'){if(v==='0'){clearInterval(restT);$('#rest').hidden=true}else{const end=Number($('#rest').dataset.end)+30000;startRest(Math.max(0,(end-Date.now())/1000))}return}
