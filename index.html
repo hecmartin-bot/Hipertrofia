@@ -232,25 +232,31 @@ function split(wi){
 function credit(sessions){const c={};sessions.forEach(s=>s.items.forEach(it=>{for(const[m,w]of Object.entries(EX[it.ex]?.m||{}))c[m]=(c[m]||0)+w*(it.vol??it.sets.length)}));return c}
 function targets(sp){const t={};sp.forEach(x=>x.slots.forEach(sl=>{for(const[m,w]of Object.entries(EX[sl.ex].m))t[m]=(t[m]||0)+sl.sets*w}));return t}
 const inWeek=(w0)=>{const a=ymd(w0),b=ymd(addD(w0,7));return S.sessions.filter(s=>s.date>=a&&s.date<b)};
-function redistribute(slots,k){
- const ss=Array.from({length:k},()=>({items:[],load:0,m:{}})),cut=[];
- const order=[...slots].sort((a,b)=>(EX[b.ex].c-EX[a.ex].c)||(b.sets-a.sets));
- for(const sl of order){
+const LOWER=new Set(['SQ','QPRESS','UNI','HINGE','RDL','QISO','HCURL','CALF']),PUSH=new Set(['HPUSH','IPUSH','CPUSH','VPUSH','LAT','TRI']);
+const blk=sl=>LOWER.has(sl)?'pierna':PUSH.has(sl)?'empuje':'tirón';
+const MAXA=20;
+function fitWeek(pend,k){
+ const score=t=>t.slots.reduce((a,x)=>a+x.sets*(EX[x.ex].c?1.5:1),0);
+ const tb=t=>new Set(t.slots.map(x=>blk(x.slot)).filter(b=>b!=='pierna'));
+ const keepIds=new Set(),cov=new Set();
+ while(keepIds.size<k){let best=null,bv=-1;for(const t of pend){if(keepIds.has(t.id))continue;const v=score(t)+([...tb(t)].some(b=>!cov.has(b))?100:0);if(v>bv){bv=v;best=t}}if(!best)break;keepIds.add(best.id);tb(best).forEach(b=>cov.add(b))}
+ const kept=pend.filter(t=>keepIds.has(t.id)).map(t=>({...t,slots:t.slots.map(x=>({...x})),add:[]}));
+ const dropped=pend.filter(t=>!keepIds.has(t.id));
+ const cut=[];
+ const nc=sl=>kept.filter(s=>s.slots.some(x=>blk(x.slot)===blk(sl.slot))).length;
+ dropped.flatMap(t=>t.slots).sort((a,b)=>(nc(a)-nc(b))||(EX[b.ex].c-EX[a.ex].c)||(b.sets-a.sets)).forEach(sl=>{
   let best=null;
-  for(const s of ss){
-   if(s.items.some(x=>x.slot===sl.slot||(CONFLICT[sl.slot]||[]).includes(x.slot)))continue;
-   const room=Math.min(MAXS-s.load,...primM(sl.ex).map(m=>MAXM-(s.m[m]||0)));
-   if(room<2)continue;
-   if(!best||s.load<best.s.load)best={s,room};
+  for(const s of kept){
+   if(!s.slots.some(x=>blk(x.slot)===blk(sl.slot)))continue;
+   if(s.slots.some(x=>x.slot===sl.slot||(CONFLICT[sl.slot]||[]).includes(x.slot)))continue;
+   const load=s.slots.reduce((a,x)=>a+x.sets,0);
+   if(load+sl.sets>MAXA)continue;
+   if(!best||load<best.load)best={s,load};
   }
-  if(!best){cut.push(sl);continue}
-  const n=Math.min(sl.sets,best.room);
-  if(n<sl.sets)cut.push({...sl,sets:sl.sets-n});
-  best.s.items.push({...sl,sets:n});best.s.load+=n;
-  for(const[m,w]of Object.entries(EX[sl.ex].m))best.s.m[m]=(best.s.m[m]||0)+n*w;
- }
- ss.forEach(s=>s.items.sort((a,b)=>EX[b.ex].c-EX[a.ex].c));
- return{sessions:ss.filter(s=>s.items.length).map((s,i)=>({id:'mix-'+i,n:'Sesión combinada '+(i+1),slots:s.items})),cut};
+  if(best){best.s.slots.push({...sl});best.s.add.push(sl)}else cut.push(sl);
+ });
+ kept.forEach(s=>s.slots.sort((a,b)=>EX[b.ex].c-EX[a.ex].c));
+ return{sessions:kept,cut,dropped:dropped.map(t=>t.n)};
 }
 function week(){
  const now=new Date(),w0=mon(now),wk=ymd(w0),wi=mesoIdx(now),sp=split(wi),ses=inWeek(w0);
@@ -264,7 +270,7 @@ function week(){
  const left=S.cfg.left[wk]??auto;
  let plan=pend,cut=[],mixed=false;
  if(left<=0)plan=[];
- else if(pend.length>left){const r=redistribute(pend.flatMap(t=>t.slots),left);plan=r.sessions;cut=r.cut;mixed=true}
+ else if(pend.length>left){const r=fitWeek(pend,left);plan=r.sessions;cut=r.cut;mixed=r.dropped}
  return{wk,wi,sp,ses,cred,tgt,plan,cut,mixed,left,auto,daysLeft,pendN:pend.length};
 }
 function lastFor(ex,before){
@@ -332,7 +338,7 @@ function vHoy(){
  h+='<div class="row"><span class="grow">Días que te quedan esta semana</span><button data-act="left" data-v="-1" aria-label="Menos">−</button><b style="min-width:2em;text-align:center;font-size:22px">'+W.left+'</b><button data-act="left" data-v="1" aria-label="Más">+</button></div>';
  if(S.cfg.left[W.wk]!=null)h+='<p class="mut">Ajustado a mano (automático: '+W.auto+'). <button data-act="leftauto">Volver a automático</button></p>';
  h+='<div class="bars">'+Object.keys(MUSC).map(m=>{const t=W.tgt[m]||0,c=W.cred[m]||0,p=t?Math.min(100,c/t*100):0;return'<div class="bar"><span>'+MUSC[m]+'</span><i><b style="width:'+p.toFixed(0)+'%"></b></i><span>'+nf(c)+'/'+nf(t)+'</span></div>'}).join('')+'</div></div>';
- if(W.mixed)h+='<div class="note">Te quedan '+W.pendN+' sesiones pendientes y '+W.left+' día(s). Las reorganicé priorizando los básicos de los músculos que te faltan, con un máximo de '+MAXS+' series por sesión.'+(W.cut.length?'<br><b>Queda fuera esta semana:</b> '+Object.entries(W.cut.reduce((o,c)=>(o[EX[c.ex].n]=(o[EX[c.ex].n]||0)+c.sets,o),{})).map(([n,k])=>esc(n)+' ('+k+' series)').join(', '):'')+'</div>';
+ if(W.mixed)h+='<div class="note">Te quedan '+W.pendN+' sesiones y '+W.left+' día(s). Mantengo completas las que más aportan y paso los ejercicios de <b>'+W.mixed.map(esc).join(', ')+'</b> a días del mismo bloque (pierna, empuje o tirón).'+W.plan.filter(p=>p.add&&p.add.length).map(p=>'<br>'+esc(p.n)+': + '+p.add.map(x=>esc(EX[x.ex].n)).join(', ')).join('')+(W.cut.length?'<br><b>Queda fuera esta semana:</b> '+W.cut.map(c=>esc(EX[c.ex].n)+' ('+c.sets+')').join(', '):'')+'</div>';
  if(!W.plan.length)h+='<div class="card"><h3>'+(W.left<=0&&W.pendN?'Sin días disponibles':'Semana completa')+'</h3><p class="mut">'+(W.pendN?'Si tienes un día extra, súbelo con el botón +.':'Cumpliste el volumen de la semana. Toca caminata en pendiente o descanso.')+'</p></div>';
  W.plan.forEach((p,i)=>{
   const mus=[...new Set(p.slots.flatMap(sl=>primM(sl.ex).filter(m=>MUSC[m])))];
