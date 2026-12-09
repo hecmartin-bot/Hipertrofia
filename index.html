@@ -347,15 +347,24 @@ function vHoy(){
  h+='<div class="card"><h3>Cardio</h3><p class="mut" style="margin:4px 0 0">Al final de cada sesión: caminata en pendiente, 8–12% a 4,5–5,5 km/h, sin apoyarte en las barandas. La duración se ajusta en Plan → Tiempo por sesión.</p></div>';
  return h;
 }
+function warm(kg,first){
+ if(!(kg>20))return'';const r=x=>Math.round(x/2.5)*2.5;
+ const st=first?[[.6,'5'],[.8,'3'],[.9,'1–2']]:[[.5,'5'],[.78,'3']];
+ const out=first?['barra × 10']:[];let last=20;
+ st.forEach(([f,rp])=>{const w=r(kg*f);if(w>last&&w<kg){out.push(nf(w)+' × '+rp);last=w}});
+ return out.length?'<p class="mut" style="margin:0 0 8px;font-size:15px"><b>Aproximación (no cuenta como serie):</b> '+out.join(' · ')+'</p>':'';
+}
 function vSession(){
  const A=S.active;let h='<div class="card ready"><h3>Cómo llegas hoy (1–5)</h3>';
  [['sueno','Sueño'],['energia','Energía'],['dolor','Dolor']].forEach(([k,l])=>{h+='<div class="row"><span>'+l+'</span><div class="seg grow">'+[1,2,3,4,5].map(v=>'<button data-act="ready" data-k="'+k+'" data-v="'+v+'" class="'+(A.ready[k]===v?'on':'')+'">'+v+'</button>').join('')+'</div></div>'});
  h+='</div>';
+ const fb=A.items.findIndex(x=>EX[x.ex].t==='barra'&&EX[x.ex].c&&x.mode!=='37');
  A.items.forEach((it,i)=>{
   const sd=SLOT[it.slot],E=EX[it.ex],unit=E.t==='corp'?'lastre kg':E.t==='asist'?'asist. kg':'kg';
   h+='<section class="ex"><select data-act="alt" data-i="'+i+'" aria-label="'+esc(sd.n)+'">'+sd.a.map(a=>'<option value="'+a+'"'+(a===it.ex?' selected':'')+'>'+esc(EX[a].n)+'</option>').join('')+'</select>';
   if(it.mode==='37')h+='<p class="tg"><b>Escalera 3/7</b>: 3-4-5-6-7 reps con 15 s entre escalones; 2 min 30 s y repites. Misma carga toda la escalera (una que harías unas 10 veces). · '+(it.sug!=null?'<b>sugerido '+nf(it.sug)+' kg</b>':'<b>carga libre</b>')+'<br><span class="mut">'+esc(it.why)+' · cuenta como '+it.vol+' series</span></p>';else
   h+='<p class="tg">'+it.sets.length+' × '+sd.r[0]+'–'+sd.r[1]+' · RIR '+it.q+' · '+(it.sug!=null?'<b>sugerido '+nf(it.sug)+' kg</b>':'<b>carga libre</b>')+'<br><span class="mut">'+esc(it.why)+' · descanso '+nf(Math.round((it.rest||sd.d)/60*10)/10)+' min</span></p>';
+  if(E.t==='barra'&&E.c&&it.mode!=='37')h+=warm(Number(it.sets[0]?.kg)||it.sug,i===fb);
   h+='<div class="sets"><div class="set hd"><span></span><span>'+unit+'</span><span>reps</span><span>'+(it.mode==='37'?'':'RIR')+'</span><span></span></div>';
   it.sets.forEach((s,j)=>{h+='<div class="set'+(s.done?' ok':'')+'"><span class="mut">'+(it.mode==='37'?(j<5?'A':'B'):(j+1))+'</span>'+(it.mode==='37'?['kg','reps']:['kg','reps','rir']).map(f=>'<input type="number" inputmode="decimal" step="any" min="0" data-f="'+f+'" data-i="'+i+'" data-j="'+j+'" value="'+esc(s[f])+'" aria-label="'+f+' serie '+(j+1)+'">').join('')+(it.mode==='37'?'<span></span>':'')+'<button class="chk" data-act="done" data-i="'+i+'" data-j="'+j+'" aria-label="Marcar serie">✓</button></div>'});
   h+='</div><div class="row" style="margin-top:8px">'+(it.mode==='37'?'':'<button data-act="addset" data-i="'+i+'">+ serie</button><button data-act="rmset" data-i="'+i+'">− serie</button>')+(E37.has(it.ex)?'<button data-act="m37" data-i="'+i+'">'+(it.mode==='37'?'Volver a series normales':'Hacer en escalera 3/7')+'</button>':'')+'</div></section>';
