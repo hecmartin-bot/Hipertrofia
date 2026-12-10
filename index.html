@@ -198,6 +198,7 @@ const SPLITS={
    {n:'Día 4 · Peso muerto + tirón',s:[['HINGE',3],['CALF',3],['VPULL',4],['HPULL2',3],['BI',2]]},
    {n:'Día 5 · Unilateral + pecho',s:[['UNI',3],['HCURL',3],['CPUSH',3]]}]
 };
+const VERSION='2026-12-10';
 const RIR_C=[3,2,2,1,4],RIR_I=[2,2,1,0,3];
 const MAXS=24,MAXM=10;
 const CONFLICT={SQ:['HINGE'],HINGE:['SQ']};
@@ -412,7 +413,7 @@ function vDatos(){
  h+='<div class="card"><h2>Importar ajustes</h2><textarea id="imptxt" placeholder="Pega aquí el JSON de ajustes que te dio Claude"></textarea><div class="row" style="margin-top:8px"><input type="file" id="impfile" accept=".json,application/json,text/plain"><button class="pri" data-act="impcheck">Revisar cambios</button></div><div id="impres">'+impHtml()+'</div></div>';
  h+='<div class="card"><h2>Medidas</h2><p class="mut">Cada 2–4 semanas, en ayunas y en las mismas condiciones. Son el indicador directo de crecimiento.</p><div class="row">'+[['peso','Peso kg'],['brazo','Brazo cm'],['pecho','Pecho cm'],['cintura','Cintura cm'],['muslo','Muslo cm']].map(([k,l])=>'<label style="flex:1 1 30%"><span class="mut">'+l+'</span><br><input type="number" inputmode="decimal" step="any" id="md-'+k+'" style="width:100%"></label>').join('')+'</div><button data-act="medida" style="margin-top:8px">Guardar medidas</button>';
  if(S.medidas.length)h+='<table style="margin-top:10px"><thead><tr><th>Fecha</th><th class="n">Peso</th><th class="n">Brazo</th><th class="n">Pecho</th><th class="n">Cintura</th><th class="n">Muslo</th></tr></thead><tbody>'+S.medidas.slice(-6).reverse().map(m=>'<tr><td>'+esc(m.fecha.slice(5))+'</td>'+['peso','brazo','pecho','cintura','muslo'].map(k=>'<td class="n">'+(m[k]!=null?nf(m[k]):'–')+'</td>').join('')+'</tr>').join('')+'</tbody></table>';
- h+='</div><div class="card"><h2>Respaldo completo</h2><p class="mut">Los datos viven solo en este teléfono. Respalda cada cierto tiempo.</p><div class="row"><button data-act="bk">Generar respaldo</button><label class="row"><span class="mut">Restaurar:</span><input type="file" id="bkfile" accept=".json,application/json"></label></div></div>';
+ h+='</div><div class="card"><h2>Respaldo completo</h2><p class="mut">Los datos viven solo en este teléfono. Respalda cada cierto tiempo.</p><p class="mut">Versión de la app: '+VERSION+'</p><div class="row"><button data-act="bk">Generar respaldo</button><label class="row"><span class="mut">Restaurar:</span><input type="file" id="bkfile" accept=".json,application/json"></label></div></div>';
  return h;
 }
 function render(){header();$('#view').innerHTML=view==='hoy'?vHoy():view==='hist'?vHist():view==='plan'?vPlan():vDatos();
@@ -541,7 +542,11 @@ function alertLine(m){const p=document.createElement('p');p.className='note';p.t
  const st=await DB.get('state');S=st&&st.cfg?Object.assign(defState(),st):defState();S.cfg=Object.assign(defState().cfg,S.cfg);
  try{navigator.storage&&navigator.storage.persist&&navigator.storage.persist()}catch(e){}
  render();
- if('serviceWorker'in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js',{updateViaCache:'none'}).catch(()=>{});
+ if('serviceWorker'in navigator&&location.protocol==='https:'){
+  const had=!!navigator.serviceWorker.controller;
+  navigator.serviceWorker.register('sw.js',{updateViaCache:'none'}).then(reg=>{document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')reg.update().catch(()=>{})})}).catch(()=>{});
+  navigator.serviceWorker.addEventListener('controllerchange',()=>{if(had)location.reload()});
+ }
 })();
 }
 </script>
