@@ -73,6 +73,10 @@ nav button.on{color:var(--acc);box-shadow:inset 0 3px 0 var(--acc)}
 .set.hd{font-size:12px;color:var(--mut);text-align:center}
 .set.ok input{border-color:var(--ok)}
 .chk{padding:0;font-size:20px}
+.rir{width:100%;padding:6px 2px;font-size:13px;font-weight:600}
+.rir.rl3{color:var(--ok)}
+.rir.rl15{color:inherit}
+.rir.rl0{color:#e0796b}
 .set.ok .chk{background:var(--ok);border-color:var(--ok);color:#fff}
 .ready{display:grid;gap:8px}
 .ready .row span{width:5.5em;font-size:15px}
@@ -198,7 +202,7 @@ const SPLITS={
    {n:'Día 4 · Peso muerto + tirón',s:[['HINGE',3],['CALF',3],['VPULL',4],['HPULL2',3],['BI',2]]},
    {n:'Día 5 · Unilateral + pecho',s:[['UNI',3],['HCURL',3],['CPUSH',3]]}]
 };
-const VERSION='2026-12-10';
+const VERSION='2026-12-12';
 const RIR_C=[3,2,2,1,4],RIR_I=[2,2,1,0,3];
 const MAXS=24,MAXM=10;
 const CONFLICT={SQ:['HINGE'],HINGE:['SQ']};
@@ -222,6 +226,9 @@ const exFor=sl=>S.cfg.pref[sl]&&SLOT[sl].a.includes(S.cfg.pref[sl])?S.cfg.pref[s
 const primM=ex=>Object.entries(EX[ex].m).filter(([m,w])=>w===1).map(([m])=>m);
 const mesoIdx=d=>{const n=Math.round((mon(d)-pd(S.cfg.mesoStart))/864e5/7);return n<0?0:n%5};
 const preStart=()=>mon(new Date())<pd(S.cfg.mesoStart);
+const RIRL=[[3,'Sobrada'],[1.5,'Justa'],[0,'Límite']];
+const rirLv=q=>q>=2.5?3:q>=0.75?1.5:0;
+const rirLab=v=>RIRL.find(x=>x[0]===rirLv(Number(v)))[1];
 const rirT=(ex,wi)=>(EX[ex].c?RIR_C:RIR_I)[wi];
 function baseSums(d){const b={};SPLITS[d].forEach(t=>t.s.forEach(([sl,n])=>{for(const[m,w]of Object.entries(EX[exFor(sl)].m))b[m]=(b[m]||0)+n*w}));return b}
 function split(wi){
@@ -306,10 +313,10 @@ function sug37(ex){
  const g=sugg(ex,10,0,true);return{kg:g.kg,why:g.kg!=null?'carga para unas 10 reps':'sin historial: elige una carga que harías unas 10 veces'};
 }
 function to37(it){const g=sug37(it.ex);it.vol=it.vol??it.sets.length;it.mode='37';it.sug=g.kg;it.why=g.why;it.sets=LADDER.map(r=>({kg:g.kg??'',reps:r,rir:'',done:false}))}
-function toNormal(it){const sd=SLOT[it.slot],g=sugg(it.ex,sd.r[0],it.q);it.mode='';it.sug=g.kg;it.why=g.why;it.sets=Array.from({length:it.vol||3},()=>({kg:g.kg??'',reps:sd.r[0],rir:it.q,done:false}));delete it.vol}
+function toNormal(it){const sd=SLOT[it.slot],g=sugg(it.ex,sd.r[0],it.q);it.mode='';it.sug=g.kg;it.why=g.why;it.sets=Array.from({length:it.vol||3},()=>({kg:g.kg??'',reps:sd.r[0],rir:rirLv(it.q),done:false}));delete it.vol}
 function mkItem(sl,wi){
  const sd=SLOT[sl.slot],q=rirT(sl.ex,wi),g=sugg(sl.ex,sd.r[0],q);
- const it={k:sl.k,slot:sl.slot,ex:sl.ex,rest:sl.rest||sd.d,q,sug:g.kg,why:g.why,sets:Array.from({length:sl.sets},()=>({kg:g.kg??'',reps:sd.r[0],rir:q,done:false}))};
+ const it={k:sl.k,slot:sl.slot,ex:sl.ex,rest:sl.rest||sd.d,q,sug:g.kg,why:g.why,sets:Array.from({length:sl.sets},()=>({kg:g.kg??'',reps:sd.r[0],rir:rirLv(q),done:false}))};
  if(sl.mode==='37')to37(it);return it;
 }
 function fit(slots,tot){
@@ -368,11 +375,11 @@ function vSession(){
   const sd=SLOT[it.slot],E=EX[it.ex],unit=E.t==='corp'?'lastre kg':E.t==='asist'?'asist. kg':E.t==='manc'?'kg c/mancuerna':'kg';
   h+='<section class="ex"><select data-act="alt" data-i="'+i+'" aria-label="'+esc(sd.n)+'">'+sd.a.map(a=>'<option value="'+a+'"'+(a===it.ex?' selected':'')+'>'+esc(EX[a].n)+'</option>').join('')+'</select>';
   if(it.mode==='37')h+='<p class="tg"><b>Escalera 3/7</b>: 3-4-5-6-7 reps con 15 s entre escalones; 2 min 30 s y repites. Misma carga toda la escalera (una que harías unas 10 veces). · '+(it.sug!=null?'<b>sugerido '+nf(it.sug)+' kg</b>':'<b>carga libre</b>')+'<br><span class="mut">'+esc(it.why)+' · cuenta como '+it.vol+' series</span></p>';else
-  h+='<p class="tg">'+it.sets.length+' × '+sd.r[0]+'–'+sd.r[1]+' · RIR '+it.q+' · '+(it.sug!=null?'<b>sugerido '+nf(it.sug)+' kg</b>':'<b>carga libre</b>')+'<br><span class="mut">'+esc(it.why)+' · descanso '+nf(Math.round((it.rest||sd.d)/60*10)/10)+' min</span></p>';
+  h+='<p class="tg">'+it.sets.length+' × '+sd.r[0]+'–'+sd.r[1]+' · meta: '+rirLab(it.q).toLowerCase()+' · '+(it.sug!=null?'<b>sugerido '+nf(it.sug)+' kg</b>':'<b>carga libre</b>')+'<br><span class="mut">'+esc(it.why)+' · descanso '+nf(Math.round((it.rest||sd.d)/60*10)/10)+' min</span></p>';
   if(it.tec)h+='<div class="tec"><div class="anim"><img src="img/'+it.ex+'-0.jpg" alt="Inicio: '+esc(E.n)+'" loading="lazy"><img src="img/'+it.ex+'-1.jpg" alt="Final: '+esc(E.n)+'" loading="lazy"></div><ul>'+(TEC[it.ex]||[]).map(t=>'<li>'+esc(t)+'</li>').join('')+'</ul><p class="mut" style="font-size:13px;margin:0">Fotos de referencia: free-exercise-db (dominio público).</p></div>';
   if(E.t==='barra'&&E.c&&it.mode!=='37')h+=warm(Number(it.sets[0]?.kg)||it.sug,i===fb);
-  h+='<div class="sets"><div class="set hd"><span></span><span>'+unit+'</span><span>reps</span><span>'+(it.mode==='37'?'':'RIR')+'</span><span></span></div>';
-  it.sets.forEach((s,j)=>{h+='<div class="set'+(s.done?' ok':'')+'"><span class="mut">'+(it.mode==='37'?(j<5?'A':'B'):(j+1))+'</span>'+(it.mode==='37'?['kg','reps']:['kg','reps','rir']).map(f=>'<input type="number" inputmode="decimal" step="any" min="0" data-f="'+f+'" data-i="'+i+'" data-j="'+j+'" value="'+esc(s[f])+'" aria-label="'+f+' serie '+(j+1)+'">').join('')+(it.mode==='37'?'<span></span>':'')+'<button class="chk" data-act="done" data-i="'+i+'" data-j="'+j+'" aria-label="Marcar serie">✓</button></div>'});
+  h+='<div class="sets"><div class="set hd"><span></span><span>'+unit+'</span><span>reps</span><span>'+(it.mode==='37'?'':'quedó')+'</span><span></span></div>';
+  it.sets.forEach((s,j)=>{h+='<div class="set'+(s.done?' ok':'')+'"><span class="mut">'+(it.mode==='37'?(j<5?'A':'B'):(j+1))+'</span>'+['kg','reps'].map(f=>'<input type="number" inputmode="decimal" step="any" min="0" data-f="'+f+'" data-i="'+i+'" data-j="'+j+'" value="'+esc(s[f])+'" aria-label="'+f+' serie '+(j+1)+'">').join('')+(it.mode==='37'?'<span></span>':'<button class="rir rl'+rirLv(Number(s.rir)).toString().replace('.','')+'" data-act="rirc" data-i="'+i+'" data-j="'+j+'" aria-label="Cómo quedó la serie '+(j+1)+'">'+rirLab(s.rir)+'</button>')+'<button class="chk" data-act="done" data-i="'+i+'" data-j="'+j+'" aria-label="Marcar serie">✓</button></div>'});
   h+='</div><div class="row" style="margin-top:8px">'+(it.mode==='37'?'':'<button data-act="addset" data-i="'+i+'">+ serie</button><button data-act="rmset" data-i="'+i+'">− serie</button>')+'<button data-act="tec" data-i="'+i+'">'+(it.tec?'Ocultar técnica':'Técnica')+'</button>'+(E37.has(it.ex)?'<button data-act="m37" data-i="'+i+'">'+(it.mode==='37'?'Volver a series normales':'Hacer en escalera 3/7')+'</button>':'')+'</div></section>';
  });
  const C=A.cardio||{min:20,done:false};h+='<section class="ex"><h3>Caminata en pendiente</h3><p class="tg">8–12% de inclinación, 4,5–5,5 km/h, sin apoyarte en las barandas.</p><div class="row"><label class="row grow"><span>Minutos</span><input type="number" inputmode="numeric" id="cmin" value="'+esc(C.min)+'" style="width:5em"></label><button class="chk" data-act="cdone" style="width:52px'+(C.done?';background:var(--ok);border-color:var(--ok);color:#fff':'')+'" aria-label="Marcar caminata">✓</button></div></section>';
@@ -493,7 +500,8 @@ document.addEventListener('click',ev=>{
  if(a==='m37'){const it=A.items[i];if(it.mode==='37')toNormal(it);else to37(it)}
  if(a==='cdone'){A.cardio=A.cardio||{min:20,done:false};A.cardio.done=!A.cardio.done}
  if(a==='done'){const s=A.items[i].sets[+b.dataset.j];s.done=!s.done;if(s.done){const it=A.items[i],j=+b.dataset.j;if(it.mode==='37'){if(j<9)startRest(j===4?150:15)}else startRest(it.rest||SLOT[it.slot].d)}}
- if(a==='addset'){const it=A.items[i],l=it.sets[it.sets.length-1]||{kg:it.sug??'',reps:SLOT[it.slot].r[0],rir:it.q};it.sets.push({kg:l.kg,reps:l.reps,rir:l.rir,done:false})}
+ if(a==='rirc'){const s=A.items[i].sets[+b.dataset.j],v=rirLv(Number(s.rir));s.rir=v===3?1.5:v===1.5?0:3}
+ if(a==='addset'){const it=A.items[i],l=it.sets[it.sets.length-1]||{kg:it.sug??'',reps:SLOT[it.slot].r[0],rir:rirLv(it.q)};it.sets.push({kg:l.kg,reps:l.reps,rir:l.rir,done:false})}
  if(a==='rmset'){const it=A.items[i];if(it.sets.length>1&&!it.sets[it.sets.length-1].done)it.sets.pop()}
  if(a==='finish'){
   const items=A.items.map(it=>({k:it.k,slot:it.slot,ex:it.ex,q:it.q,...(it.mode==='37'?{mode:'37',vol:it.vol}:{}),sets:it.sets.filter(s=>s.done&&s.kg!==''&&s.reps!=='').map(s=>[Number(s.kg),Number(s.reps),Number(s.rir)||0])})).filter(it=>it.sets.length);
