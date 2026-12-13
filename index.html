@@ -192,11 +192,11 @@ IPUSH:{n:'Press inclinado',a:['incl_m','incl_b','incl_maq'],r:[8,12],d:120},
 CPUSH:{n:'Pecho secundario',a:['press_maq','fondos','banca_m','apert'],r:[8,12],d:120},
 VPUSH:{n:'Press de hombro',a:['hombro_m','militar','hombro_maq'],r:[8,10],d:120},
 HPULL:{n:'Remo pesado',a:['remo','remo_pecho','remo_polea','remo_m','remo_pecho_m'],r:[8,10],d:150},
-HPULL2:{n:'Remo secundario',a:['remo_m','remo_polea','remo_pecho','remo_pecho_m','remo_alto_m'],r:[8,12],d:90},
+HPULL2:{n:'Remo secundario',a:['remo_m','remo_polea','remo_pecho','remo_pecho_m'],r:[8,12],d:90},
 VPULL:{n:'Tirón vertical',a:['dominadas','jalon','jalon_n','dom_asist'],r:[6,10],d:150},
 VPULL2:{n:'Jalón',a:['jalon','jalon_n','pullover','dom_asist'],r:[8,12],d:120},
 LAT:{n:'Elevaciones laterales',a:['lat_m','lat_p','lat_maq'],r:[12,15],d:60},
-BI:{n:'Bíceps',a:['curl_incl','curl_ez','curl_polea','curl_pred','curl_martillo_c','curl_martillo_m'],r:[10,12],d:75},
+BI:{n:'Bíceps',a:['curl_incl','curl_ez','curl_polea','curl_pred'],r:[10,12],d:75},
 TRI:{n:'Tríceps',a:['tri_oh','frances','tri_oh_m','tri_polea'],r:[10,12],d:75}
 };
 const SPLITS={
@@ -215,7 +215,7 @@ const SPLITS={
    {n:'Día 4 · Peso muerto + tirón',s:[['HINGE',3],['CALF',3],['VPULL',4],['HPULL2',3],['BI',2]]},
    {n:'Día 5 · Unilateral + pecho',s:[['UNI',3],['HCURL',3],['CPUSH',3]]}]
 };
-const VERSION='2026-12-13d';
+const VERSION='2026-12-13e';
 const RIR_C=[3,2,2,1,4],RIR_I=[2,2,1,0,3];
 const MAXS=24,MAXM=10;
 const CONFLICT={SQ:['HINGE'],HINGE:['SQ']};
@@ -239,6 +239,7 @@ const exFor=sl=>S.cfg.pref[sl]&&SLOT[sl].a.includes(S.cfg.pref[sl])?S.cfg.pref[s
 const primM=ex=>Object.entries(EX[ex].m).filter(([m,w])=>w===1).map(([m])=>m);
 const mesoIdx=d=>{const n=Math.round((mon(d)-pd(S.cfg.mesoStart))/864e5/7);return n<0?0:n%5};
 const preStart=()=>mon(new Date())<pd(S.cfg.mesoStart);
+const EXTRAS=[['curl_martillo_c','BI'],['curl_martillo_m','BI'],['remo_alto_m','HPULL2']];
 const RIRL=[[3,'Sobrada'],[1.5,'Justa'],[0,'Límite']];
 const rirLv=q=>q>=2.5?3:q>=0.75?1.5:0;
 const rirLab=v=>RIRL.find(x=>x[0]===rirLv(Number(v)))[1];
@@ -399,7 +400,7 @@ function vSession(){
  const fb=A.items.findIndex(x=>EX[x.ex].t==='barra'&&EX[x.ex].c&&x.mode!=='37');
  A.items.forEach((it,i)=>{
   const sd=SLOT[it.slot],E=EX[it.ex],unit=E.t==='corp'?'lastre kg':E.t==='asist'?'asist. kg':E.t==='manc'?'kg c/mancuerna':'kg';
-  h+='<section class="ex" id="ex-'+i+'"><select data-act="alt" data-i="'+i+'" aria-label="'+esc(sd.n)+'">'+sd.a.map(a=>'<option value="'+a+'"'+(a===it.ex?' selected':'')+'>'+esc(EX[a].n)+'</option>').join('')+'</select>';
+  h+='<section class="ex" id="ex-'+i+'"><select data-act="alt" data-i="'+i+'" aria-label="'+esc(sd.n)+'">'+(sd.a.includes(it.ex)?sd.a:[it.ex,...sd.a]).map(a=>'<option value="'+a+'"'+(a===it.ex?' selected':'')+'>'+esc(EX[a].n)+'</option>').join('')+'</select>';
   if(it.mode==='37')h+='<p class="tg"><b>Escalera 3/7</b>: 3-4-5-6-7 reps con 15 s entre escalones; 2 min 30 s y repites. Misma carga toda la escalera (una que harías unas 10 veces). · '+(it.sug!=null?'<b>sugerido '+nf(it.sug)+' kg</b>':'<b>carga libre</b>')+'<br><span class="mut">'+esc(it.why)+' · cuenta como '+it.vol+' series</span></p>';else
   h+='<p class="tg">'+it.sets.length+' × '+sd.r[0]+'–'+sd.r[1]+' · meta: '+rirLab(it.q).toLowerCase()+' · '+(it.sug!=null?'<b>sugerido '+nf(it.sug)+' kg</b>':'<b>carga libre</b>')+'<br><span class="mut">'+esc(it.why)+' · descanso '+nf(Math.round((it.rest||sd.d)/60*10)/10)+' min</span></p>';
   if(it.prog)h+=progHtml(it.ex);
@@ -409,6 +410,8 @@ function vSession(){
   it.sets.forEach((s,j)=>{h+='<div class="set'+(s.done?' ok':'')+'"><span class="mut">'+(it.mode==='37'?(j<5?'A':'B'):(j+1))+'</span>'+['kg','reps'].map(f=>'<input type="number" inputmode="decimal" step="any" min="0" data-f="'+f+'" data-i="'+i+'" data-j="'+j+'" value="'+esc(s[f])+'" aria-label="'+f+' serie '+(j+1)+'">').join('')+(it.mode==='37'?'<span></span>':'<button class="rir rl'+rirLv(Number(s.rir)).toString().replace('.','')+'" data-act="rirc" data-i="'+i+'" data-j="'+j+'" aria-label="Cómo quedó la serie '+(j+1)+'">'+rirLab(s.rir)+'</button>')+'<button class="chk" data-act="done" data-i="'+i+'" data-j="'+j+'" aria-label="Marcar serie">✓</button></div>'});
   h+='</div><div class="row" style="margin-top:8px">'+(it.mode==='37'?'':'<button data-act="addset" data-i="'+i+'">+ serie</button><button data-act="rmset" data-i="'+i+'">− serie</button>')+'<button data-act="tec" data-i="'+i+'">'+(it.tec?'Ocultar técnica':'Técnica')+'</button><button data-act="prog" data-i="'+i+'">'+(it.prog?'Ocultar progreso':'Progreso')+'</button>'+(E37.has(it.ex)?'<button data-act="m37" data-i="'+i+'">'+(it.mode==='37'?'Volver a series normales':'Hacer en escalera 3/7')+'</button>':'')+'</div></section>';
  });
+ {const pes=(A.min??75)-(S.cfg.cardio??20),t0=A.t0||parseInt(A.id,36),ll=Math.round((Date.now()-t0)/60000),left=pes-ll,av=EXTRAS.filter(([e])=>!A.items.some(it=>it.ex===e));
+  if(av.length)h+='<section class="ex"><h3>Extras si te alcanza el tiempo</h3><p class="tg mut">Llevas '+ll+' min de '+pes+' para pesas'+(left>=8?' · te quedan ~'+left+' min: alcanza para uno (~6–8 min)':left>0?' · te quedan ~'+left+' min: justo':' · ya estás en el tiempo; mejor pasa a la caminata')+'.</p><div class="row">'+av.map(([e])=>'<button data-act="extra" data-v="'+e+'">+ '+esc(EX[e].n)+'</button>').join('')+'</div></section>';}
  const C=A.cardio||{min:20,done:false};h+='<section class="ex" id="ex-c"><h3>Caminata en pendiente</h3><p class="tg">8–12% de inclinación, 4,5–5,5 km/h, sin apoyarte en las barandas.</p><div class="row"><label class="row grow"><span>Minutos</span><input type="number" inputmode="numeric" id="cmin" value="'+esc(C.min)+'" style="width:5em"></label><button class="chk" data-act="cdone" style="width:52px'+(C.done?';background:var(--ok);border-color:var(--ok);color:#fff':'')+'" aria-label="Marcar caminata">✓</button></div></section>';
  h+='<div class="card"><label for="nota" class="mut">Nota de la sesión</label><textarea id="nota" style="min-height:70px">'+esc(A.nota)+'</textarea></div>';
  h+='<div class="row"><button class="pri grow" data-act="finish">Terminar sesión</button><button data-act="cancel" data-confirm="¿Descartar? toca de nuevo">Descartar</button></div>';
@@ -522,10 +525,11 @@ document.addEventListener('click',ev=>{
  if(a==='jump'){const el=document.getElementById(v);if(el){const st=document.querySelector('.strip');scrollTo({top:el.getBoundingClientRect().top+scrollY-(st?st.offsetHeight:0)-8,behavior:'smooth'})}return}
  if(a==='left'){const W=week();S.cfg.left[W.wk]=Math.max(0,Math.min(7,W.left+Number(v)))}
  if(a==='leftauto'){delete S.cfg.left[ymd(mon(new Date()))]}
- if(a==='start'){const W=week(),p=W.plan[i];S.active={id:Date.now().toString(36),t0:Date.now(),n:p.n,tpl:[...new Set(p.slots.map(sl=>sl.k.split('-').slice(0,2).join('-')))],date:ymd(new Date()),ready:{sueno:3,energia:3,dolor:1},nota:'',items:fit(p.slots,(S.cfg.tiempoSes||{})[W.wk+'|'+p.id]??S.cfg.minSesion).slots.map(sl=>mkItem(sl,W.wi)),cardio:{min:S.cfg.cardio??20,done:false}};scrollTo(0,0)}
+ if(a==='start'){const W=week(),p=W.plan[i];S.active={id:Date.now().toString(36),t0:Date.now(),n:p.n,tpl:[...new Set(p.slots.map(sl=>sl.k.split('-').slice(0,2).join('-')))],date:ymd(new Date()),ready:{sueno:3,energia:3,dolor:1},nota:'',min:(S.cfg.tiempoSes||{})[W.wk+'|'+p.id]??S.cfg.minSesion??75,items:fit(p.slots,(S.cfg.tiempoSes||{})[W.wk+'|'+p.id]??S.cfg.minSesion).slots.map(sl=>mkItem(sl,W.wi)),cardio:{min:S.cfg.cardio??20,done:false}};scrollTo(0,0)}
  if(a==='ready')A.ready[b.dataset.k]=Number(v);
  if(a==='tec'){A.items[i].tec=!A.items[i].tec}
  if(a==='prog'){A.items[i].prog=!A.items[i].prog}
+ if(a==='extra'){const x=EXTRAS.find(([e])=>e===v);if(x&&!A.items.some(it=>it.ex===v)){A.items.push(mkItem({k:'x-'+v,slot:x[1],ex:v,sets:2},mesoIdx(new Date())));A.items[A.items.length-1].extra=true}}
  if(a==='m37'){const it=A.items[i];if(it.mode==='37')toNormal(it);else to37(it)}
  if(a==='cdone'){A.cardio=A.cardio||{min:20,done:false};A.cardio.done=!A.cardio.done;if(A.cardio.done)A.cardio.t=Date.now();else delete A.cardio.t}
  if(a==='done'){const s=A.items[i].sets[+b.dataset.j];s.done=!s.done;if(s.done)s.t=Date.now();else delete s.t;if(s.done){const it=A.items[i],j=+b.dataset.j;if(it.mode==='37'){if(j<9)startRest(j===4?150:15)}else startRest(it.rest||SLOT[it.slot].d)}}
