@@ -215,7 +215,7 @@ const SPLITS={
    {n:'Día 4 · Peso muerto + tirón',s:[['HINGE',3],['CALF',3],['VPULL',4],['HPULL2',3],['BI',2]]},
    {n:'Día 5 · Unilateral + hombro',s:[['UNI',3],['HCURL',3],['VPUSH',3]]}]
 };
-const VERSION='2026-12-14';
+const VERSION='2026-12-14b';
 const RIR_C=[3,2,2,1,4],RIR_I=[2,2,1,0,3];
 const MAXS=24,MAXM=10;
 const CONFLICT={SQ:['HINGE'],HINGE:['SQ']};
@@ -303,6 +303,8 @@ function lastFor(ex,before){
  return null;
 }
 const e1=s=>s[0]*(1+(s[1]+s[2])/30);
+const e1p=s=>s[0]*(1+s[1]/30);
+const best=sets=>sets.reduce((b,x)=>e1p(x)>e1p(b)?x:b);
 function sugg(ex,r,q,ignoreObj){
  const E=EX[ex];
  if(!ignoreObj&&S.cfg.cargaObj[ex]!=null)return{kg:S.cfg.cargaObj[ex],why:'objetivo importado'};
@@ -385,8 +387,8 @@ function tInfo(it){const t=(it.ts||[]).filter(x=>x!=null);if(t.length<2)return n
 function progHtml(ex){
  const L=S.sessions.map(s=>({date:s.date,sets:s.items.filter(i=>i.ex===ex&&i.mode!=='37').flatMap(i=>i.sets)})).filter(x=>x.sets.length);
  if(!L.length)return'<div class="prog"><p class="mut">Todavía no tienes sesiones con este ejercicio.</p></div>';
- const v=L.map(x=>Math.max(...x.sets.map(e1))),a=v[v.length-1],b=v[v.length-2],ch=b?(a-b)/b*100:null;
- let h='<div class="prog"><p style="margin:0 0 6px"><b>1RM estimado: '+nf(Math.round(a*2)/2)+' kg</b>'+(ch==null?'':' <span class="'+(ch>=0?'good':'bad')+'">'+(ch>=0?'+':'')+nf(Math.round(ch*10)/10)+'% vs. sesión anterior</span>')+'</p>';
+ const v=L.map(x=>Math.max(...x.sets.map(e1p))),a=v[v.length-1],b=v[v.length-2],ch=b?(a-b)/b*100:null;
+ const bs=best(L[L.length-1].sets);let h='<div class="prog"><p style="margin:0 0 6px"><b>Mejor serie: '+nf(bs[0])+' × '+bs[1]+'</b> · 1RM estimado '+nf(Math.round(a*2)/2)+' kg'+(ch==null?'':' <span class="'+(ch>=0?'good':'bad')+'">'+(ch>=0?'+':'')+nf(Math.round(ch*10)/10)+'% vs. sesión anterior</span>')+'</p>';
  const w=v.slice(-8);if(w.length>1){const mn=Math.min(...w),mx=Math.max(...w),rg=mx-mn||1,W=280,H=48;const pts=w.map((x,k)=>[(k/(w.length-1))*(W-8)+4,H-6-((x-mn)/rg)*(H-12)]);h+='<svg viewBox="0 0 '+W+' '+H+'" class="spark" aria-label="Tendencia del 1RM estimado"><polyline fill="none" stroke="currentColor" stroke-width="2" points="'+pts.map(p=>p.map(n=>n.toFixed(1)).join(',')).join(' ')+'"/>'+pts.map(p=>'<circle cx="'+p[0].toFixed(1)+'" cy="'+p[1].toFixed(1)+'" r="3" fill="currentColor"/>').join('')+'</svg>'}
  h+=L.slice(-3).reverse().map(x=>'<p style="margin:4px 0"><span class="mut">'+esc(dmy(x.date))+'</span><br>'+x.sets.map(t=>nf(t[0])+'×'+t[1]+' '+rirLab(t[2]).toLowerCase()).join(' · ')+'</p>').join('');
  return h+'</div>';
@@ -420,8 +422,8 @@ function vSession(){
 function vHist(){
  if(!S.sessions.length)return'<div class="card"><h2>Sin sesiones aún</h2><p class="mut">Cuando termines tu primera sesión aparece aquí.</p></div>';
  const exs=[...new Set(S.sessions.flatMap(s=>s.items.filter(i=>i.mode!=='37').map(i=>i.ex)))].filter(e=>EX[e]&&EX[e].t!=='corp'&&EX[e].t!=='asist');
- let h='<div class="card"><h2>1RM estimado</h2><p class="mut">Mejor serie de cada sesión: kg × (1 + (reps + RIR)/30). Es una estimación para seguir tendencias.</p><table><thead><tr><th>Ejercicio</th><th class="n">Último</th><th class="n">Cambio</th></tr></thead><tbody>';
- exs.forEach(ex=>{const L=S.sessions.filter(s=>s.items.some(i=>i.ex===ex&&i.sets.length&&i.mode!=='37'));const v=L.map(s=>Math.max(...s.items.filter(i=>i.ex===ex&&i.mode!=='37').flatMap(i=>i.sets.map(e1))));const a=v[v.length-1],b=v[v.length-2];const ch=b?((a-b)/b*100):null;h+='<tr><td>'+esc(EX[ex].n)+'</td><td class="n">'+nf(Math.round(a*2)/2)+'</td><td class="n '+(ch==null?'':ch>=0?'good':'bad')+'">'+(ch==null?'–':(ch>=0?'+':'')+nf(Math.round(ch*10)/10)+'%')+'</td></tr>'});
+ let h='<div class="card"><h2>1RM estimado</h2><p class="mut">Mejor serie de cada sesión: kg × (1 + reps/30), sin el RIR. Con las mismas reps, si sube la carga, sube. Es una estimación para seguir tendencias.</p><table><thead><tr><th>Ejercicio</th><th class="n">Último</th><th class="n">Cambio</th></tr></thead><tbody>';
+ exs.forEach(ex=>{const L=S.sessions.filter(s=>s.items.some(i=>i.ex===ex&&i.sets.length&&i.mode!=='37'));const v=L.map(s=>Math.max(...s.items.filter(i=>i.ex===ex&&i.mode!=='37').flatMap(i=>i.sets.map(e1p))));const a=v[v.length-1],b=v[v.length-2];const ch=b?((a-b)/b*100):null;h+='<tr><td>'+esc(EX[ex].n)+'</td><td class="n">'+nf(Math.round(a*2)/2)+'</td><td class="n '+(ch==null?'':ch>=0?'good':'bad')+'">'+(ch==null?'–':(ch>=0?'+':'')+nf(Math.round(ch*10)/10)+'%')+'</td></tr>'});
  h+='</tbody></table></div>';
  [...S.sessions].reverse().forEach(s=>{
   h+='<div class="card"><details><summary>'+esc(dmy(s.date))+' · '+esc(s.n)+'</summary><p class="mut">'+(s.dur?'Duración '+Math.round(s.dur/60)+' min'+(s.pesasFin?' (pesas '+Math.round(s.pesasFin/60)+')':'')+' · ':'')+(s.cardio?'Caminata '+s.cardio+' min · ':'')+'Sueño '+s.ready.sueno+' · Energía '+s.ready.energia+' · Dolor '+s.ready.dolor+(s.nota?'<br>'+esc(s.nota):'')+'</p>';
@@ -461,7 +463,7 @@ function exportWeek(off){
  const w0=addD(mon(new Date()),7*off),a=ymd(w0),wi=mesoIdx(w0),sp=split(wi),ses=inWeek(w0),cred=credit(ses),tgt=targets(sp);
  const e={};
  [...new Set(ses.flatMap(s=>s.items.filter(i=>i.mode!=='37').map(i=>i.ex)))].forEach(ex=>{if(!EX[ex]||EX[ex].t==='corp'||EX[ex].t==='asist')return;
-  const now=Math.max(...ses.flatMap(s=>s.items.filter(i=>i.ex===ex&&i.mode!=='37').flatMap(i=>i.sets.map(e1))));const p=lastFor(ex,a);const prev=p?Math.max(...p.sets.map(e1)):null;
+  const now=Math.max(...ses.flatMap(s=>s.items.filter(i=>i.ex===ex&&i.mode!=='37').flatMap(i=>i.sets.map(e1p))));const p=lastFor(ex,a);const prev=p?Math.max(...p.sets.map(e1p)):null;
   e[ex]={actual:Math.round(now*10)/10,anterior:prev&&Math.round(prev*10)/10,cambio_pct:prev?Math.round((now-prev)/prev*1000)/10:null}});
  const r1=x=>Math.round(x*10)/10;
  const o={formato:'hipertrofia-resumen',version:1,generado:ymd(new Date()),semana_inicio:a,semana_meso:wi+1,es_descarga:wi===4,dias_por_semana:S.cfg.dias,sesiones_realizadas:ses.length,
