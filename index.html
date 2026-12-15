@@ -215,7 +215,7 @@ const SPLITS={
    {n:'Día 4 · Peso muerto + tirón',s:[['HINGE',3],['CALF',3],['VPULL',4],['HPULL2',3],['BI',2]]},
    {n:'Día 5 · Unilateral + hombro',s:[['UNI',3],['HCURL',3],['VPUSH',3]]}]
 };
-const VERSION='2026-12-15';
+const VERSION='2026-12-15b';
 const RIR_C=[3,2,2,1,4],RIR_I=[2,2,1,0,3];
 const MAXS=24,MAXM=10;
 const CONFLICT={SQ:['HINGE'],HINGE:['SQ']};
@@ -254,8 +254,8 @@ const rirLv=q=>q>=2.5?3:q>=0.75?1.5:0;
 const rirLab=v=>RIRL.find(x=>x[0]===rirLv(Number(v)))[1];
 const rirT=(ex,wi)=>(EX[ex].c?RIR_C:RIR_I)[wi];
 function baseSums(d){const b={};SPLITS[d].forEach(t=>t.s.forEach(([sl,n])=>{for(const[m,w]of Object.entries(EX[exFor(sl)].m))b[m]=(b[m]||0)+n*w}));return b}
-function split(wi){
- const d=S.cfg.dias,b=baseSums(d);
+function split(wi,d=S.cfg.dias){
+ const b=baseSums(d);
  return SPLITS[d].map((t,i)=>({id:d+'-'+i,n:t.n,slots:t.s.map(([sl,n],j)=>{
   const ex=exFor(sl),pm=primM(ex).find(m=>MUSC[m]);
   const f=pm&&S.cfg.metas[pm]&&b[pm]?S.cfg.metas[pm]/b[pm]:1;
@@ -287,25 +287,37 @@ function fitWeek(pend,k){
    if(load+sl.sets>MAXA)continue;
    if(!best||load<best.load)best={s,load};
   }
+  if(!best&&EX[sl.ex].c){
+   for(const s of kept){
+    if(s.slots.some(x=>x.slot===sl.slot||(CONFLICT[sl.slot]||[]).includes(x.slot)))continue;
+    const iso=s.slots.filter(x=>!EX[x.ex].c).sort((a,b)=>(blk(a.slot)===blk(sl.slot))-(blk(b.slot)===blk(sl.slot))||a.sets-b.sets);
+    let load=s.slots.reduce((a,x)=>a+x.sets,0);const rm=[];
+    for(const x of iso){if(load+sl.sets<=MAXA)break;rm.push(x);load-=x.sets}
+    if(load+sl.sets<=MAXA){s.slots=s.slots.filter(x=>!rm.includes(x));cut.push(...rm);best={s,load};break}
+   }
+  }
   if(best){best.s.slots.push({...sl});best.s.add.push(sl)}else cut.push(sl);
  });
  kept.forEach(s=>s.slots.sort((a,b)=>EX[b.ex].c-EX[a.ex].c));
  return{sessions:kept,cut,dropped:dropped.map(t=>t.n)};
 }
 function week(){
- const now=new Date(),w0=mon(now),wk=ymd(w0),wi=mesoIdx(now),sp=split(wi),ses=inWeek(w0);
+ const now=new Date(),w0=mon(now),wk=ymd(w0),wi=mesoIdx(now),ses=inWeek(w0);
  const tplOf=s=>s.tpl||[...new Set(s.items.map(it=>it.k.split('-').slice(0,2).join('-')))];const doneT=new Set(ses.flatMap(tplOf));
- const cred=credit(ses),tgt=targets(sp);
- const need=ex=>{const p=primM(ex).filter(m=>MUSC[m]);return!p.length||p.some(m=>(tgt[m]||0)-(cred[m]||0)>0.01)};
- const pend=sp.filter(t=>!doneT.has(t.id)).map(t=>({...t,slots:t.slots.filter(sl=>need(sl.ex))})).filter(t=>t.slots.length);
  const trainedToday=ses.some(s=>s.date===ymd(now));
  const daysLeft=7-((now.getDay()+6)%7)-(trainedToday?1:0);
  const auto=Math.max(0,Math.min(S.cfg.dias-ses.length,daysLeft));
  const left=S.cfg.left[wk]??auto;
+ const usedD=[...doneT].map(t=>+t.split('-')[0]).find(d=>SPLITS[d]&&d!==S.cfg.dias);
+ const dW=ses.length?(usedD||S.cfg.dias):(left>=2&&left<=3&&left<S.cfg.dias&&SPLITS[left]?left:S.cfg.dias);
+ const sp=split(wi,dW),short=dW!==S.cfg.dias;
+ const cred=credit(ses),tgt=targets(sp);
+ const need=ex=>{const p=primM(ex).filter(m=>MUSC[m]);return!p.length||p.some(m=>(tgt[m]||0)-(cred[m]||0)>0.01)};
+ const pend=sp.filter(t=>!doneT.has(t.id)).map(t=>({...t,slots:t.slots.filter(sl=>need(sl.ex))})).filter(t=>t.slots.length);
  let plan=pend,cut=[],mixed=false;
  if(left<=0)plan=[];
  else if(pend.length>left){const r=fitWeek(pend,left);plan=r.sessions;cut=r.cut;mixed=r.dropped}
- return{wk,wi,sp,ses,cred,tgt,plan,cut,mixed,left,auto,daysLeft,pendN:pend.length};
+ return{wk,wi,sp,ses,cred,tgt,plan,cut,mixed,left,auto,daysLeft,pendN:pend.length,short:short?dW:0};
 }
 function lastFor(ex,before){
  for(let i=S.sessions.length-1;i>=0;i--){const s=S.sessions[i];if(before&&s.date>=before)continue;const it=s.items.find(x=>x.ex===ex&&x.sets.length&&x.mode!=='37');if(it)return{date:s.date,sets:it.sets}}
@@ -371,10 +383,11 @@ function header(){
 function vHoy(){
  if(S.active)return vSession();
  const W=week();let h=preStart()?'<div class="note">Tu mesociclo comienza el '+esc(dmy(S.cfg.mesoStart))+'. Si entrenas antes, la app usa las cargas de S1 y lo cuenta en esta semana.</div>':'';
- h+='<div class="card"><h2>Esta semana</h2><p class="mut">'+W.ses.length+' de '+S.cfg.dias+' sesiones hechas · RIR objetivo: básicos '+RIR_C[W.wi]+', aislamientos '+RIR_I[W.wi]+'</p>';
+ h+='<div class="card"><h2>Esta semana</h2><p class="mut">'+W.ses.length+' de '+(W.short||S.cfg.dias)+' sesiones hechas · RIR objetivo: básicos '+RIR_C[W.wi]+', aislamientos '+RIR_I[W.wi]+'</p>';
  h+='<div class="row"><span class="grow">Días que te quedan esta semana</span><button data-act="left" data-v="-1" aria-label="Menos">−</button><b style="min-width:2em;text-align:center;font-size:22px">'+W.left+'</b><button data-act="left" data-v="1" aria-label="Más">+</button></div>';
  if(S.cfg.left[W.wk]!=null)h+='<p class="mut">Ajustado a mano (automático: '+W.auto+'). <button data-act="leftauto">Volver a automático</button></p>';
  h+='<div class="bars">'+Object.keys(MUSC).map(m=>{const t=W.tgt[m]||0,c=W.cred[m]||0,p=t?Math.min(100,c/t*100):0;return'<div class="bar"><span>'+MUSC[m]+'</span><i><b style="width:'+p.toFixed(0)+'%"></b></i><span>'+nf(c)+'/'+nf(t)+'</span></div>'}).join('')+'</div></div>';
+ if(W.short)h+='<div class="note">Semana corta: como vas a entrenar '+W.short+' días, uso la rutina de <b>cuerpo completo de '+W.short+' días</b>. Cada sesión tiene pierna, empuje y tirón, y las series se ajustan a tus metas. Si vuelves a 5 días, toca <b>Volver a automático</b> antes de tu primera sesión.</div>';
  if(W.mixed)h+='<div class="note">Te quedan '+W.pendN+' sesiones y '+W.left+' día(s). Mantengo completas las que más aportan y paso los ejercicios de <b>'+W.mixed.map(esc).join(', ')+'</b> a días del mismo bloque (pierna, empuje o tirón).'+W.plan.filter(p=>p.add&&p.add.length).map(p=>'<br>'+esc(p.n)+': + '+p.add.map(x=>esc(EX[x.ex].n)).join(', ')).join('')+(W.cut.length?'<br><b>Queda fuera esta semana:</b> '+W.cut.map(c=>esc(EX[c.ex].n)+' ('+c.sets+')').join(', '):'')+'</div>';
  if(!W.plan.length)h+='<div class="card"><h3>'+(W.left<=0&&W.pendN?'Sin días disponibles':'Semana completa')+'</h3><p class="mut">'+(W.pendN?'Si tienes un día extra, súbelo con el botón +.':'Cumpliste el volumen de la semana. Toca caminata en pendiente o descanso.')+'</p></div>';
  W.plan.forEach((p,i)=>{
