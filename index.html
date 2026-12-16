@@ -215,7 +215,7 @@ const SPLITS={
    {n:'Día 4 · Peso muerto + tirón',s:[['HINGE',3],['CALF',3],['VPULL',4],['HPULL2',3],['BI',2]]},
    {n:'Día 5 · Unilateral + hombro',s:[['UNI',3],['HCURL',3],['VPUSH',3]]}]
 };
-const VERSION='2026-12-16';
+const VERSION='2026-12-16b';
 const RIR_C=[3,2,2,1,4],RIR_I=[2,2,1,0,3];
 const MAXS=24,MAXM=10;
 const CONFLICT={SQ:['HINGE'],HINGE:['SQ']};
@@ -249,6 +249,7 @@ function extrasFor(A){
  const seen=new Set();
  return pool.map(([e,sl])=>{const m=primM(e).find(x=>MUSC[x]);return{e,sl,m,falta:Math.round(((tgt[m]||0)-(cred[m]||0))*2)/2}}).sort((a,b)=>b.falta-a.falta).filter(x=>!seen.has(x.m)&&seen.add(x.m));
 }
+const incOf=ex=>{const E=EX[ex];return E.t==='barra'?Math.max(E.inc,2*(S.cfg.disco??2.5)):E.inc};
 const RIRL=[[3,'Sobrada'],[1.5,'Justa'],[0,'Límite']];
 const rirLv=q=>q>=2.5?3:q>=0.75?1.5:0;
 const rirLab=v=>RIRL.find(x=>x[0]===rirLv(Number(v)))[1];
@@ -340,13 +341,13 @@ function sugg(ex,r,q,ignoreObj){
  else if(ex==='rumano'){base=S.cfg.rm.pm*.75;why='estimado desde tu RM de peso muerto; ajusta por RIR'}
  else if(ex==='frontal'){base=S.cfg.rm.sentadilla*.8;why='estimado como 80% de tu sentadilla trasera; ajusta por RIR'}
  if(!base)return{kg:null,why:'sin historial: elige una carga que te deje en "'+rirLab(q).toLowerCase()+'"'};
- let kg=Math.round(base/(1+(r+q)/30)/E.inc)*E.inc;
+ const INC=incOf(ex);let kg=Math.round(base/(1+(r+q)/30)/INC)*INC;
  if(h){const last=Math.max(...h.sets.map(s=>s[0]));if(kg<last&&h.sets.every(s=>s[1]>=r&&s[2]>=q))kg=last}
  return{kg,why};
 }
 function sug37(ex){
  let l=null;for(let i=S.sessions.length-1;i>=0&&!l;i--){const it=S.sessions[i].items.find(x=>x.ex===ex&&x.mode==='37'&&x.sets.length);if(it)l=it}
- if(l){const k=Math.max(...l.sets.map(s=>s[0]));return{kg:l.sets.length>=10?k+EX[ex].inc:k,why:l.sets.length>=10?'completaste la escalera: sube carga':'repite la carga de tu última escalera'}}
+ if(l){const k=Math.max(...l.sets.map(s=>s[0]));return{kg:l.sets.length>=10?k+incOf(ex):k,why:l.sets.length>=10?'completaste la escalera: sube carga':'repite la carga de tu última escalera'}}
  const g=sugg(ex,10,0,true);return{kg:g.kg,why:g.kg!=null?'carga para unas 10 reps':'sin historial: elige una carga que harías unas 10 veces'};
 }
 function to37(it){const g=sug37(it.ex);it.vol=it.vol??it.sets.length;it.mode='37';it.sug=g.kg;it.why=g.why;it.sets=LADDER.map(r=>({kg:g.kg??'',reps:r,rir:'',done:false}))}
@@ -398,7 +399,7 @@ function vHoy(){
  return h;
 }
 function warm(kg,first){
- if(!(kg>20))return'';const r=x=>Math.round(x/2.5)*2.5;
+ if(!(kg>20))return'';const st5=2*(S.cfg.disco??2.5),r=x=>Math.round(x/st5)*st5;
  const st=first?[[.6,'5'],[.8,'3'],[.9,'1–2']]:[[.5,'5'],[.78,'3']];
  const out=first?['barra × 10']:[];let last=20;
  st.forEach(([f,rp])=>{const w=r(kg*f);if(w>last&&w<kg){out.push(nf(w)+' × '+rp);last=w}});
@@ -460,6 +461,7 @@ function vPlan(){
  h+='<div class="card"><h2>Tiempo por sesión</h2><table><tbody><tr><td>Tiempo habitual en el gym (cada sesión se puede cambiar en Hoy)</td><td class="n"><input type="number" inputmode="numeric" data-cfg="tiempo" data-k="minSesion" value="'+(S.cfg.minSesion??75)+'"> min</td></tr><tr><td>Caminata en pendiente al final</td><td class="n"><input type="number" inputmode="numeric" data-cfg="tiempo" data-k="cardio" value="'+(S.cfg.cardio??20)+'"> min</td></tr></tbody></table><label class="row" style="margin-top:8px"><input type="checkbox" data-cfg="auto37" '+(S.cfg.auto37!==false?'checked':'')+' style="width:24px;min-height:24px"> <span class="grow">Usar escalera 3/7 cuando ahorre tiempo (solo máquinas, poleas y aislamientos)</span></label><p class="mut">Si las pesas no caben en el tiempo restante, la app acorta descansos (mínimo 2 min en básicos y 1 min en aislamientos) y, si aún no alcanza, quita series de aislamientos primero.</p></div>';
  h+='<div class="card"><h2>Mesociclo</h2><p><label for="msd">Inicio del mesociclo (se ajusta al lunes de esa semana)</label><br><input type="date" id="msd" data-cfg="meso" value="'+esc(S.cfg.mesoStart)+'" style="width:100%"></p><p>'+(preStart()?'Comienza el '+esc(dmy(S.cfg.mesoStart))+'. Hasta entonces la app usa las cargas de S1.':'Semana '+(wi+1)+' de 5 · inicio '+esc(dmy(S.cfg.mesoStart)))+'</p><p class="mut">S1–S4 carga (RIR básicos 3→2→2→1, aislamientos 2→2→1→0; S3–S4 +1 serie en aislamientos). S5 descarga: mitad de series, RIR 4.</p><div class="row"><button data-act="meso" data-v="reset">Esta semana = S1</button><button data-act="meso" data-v="adel">Descarga la próxima semana</button><button data-act="meso" data-v="pos">Posponer descarga 1 semana</button></div></div>';
  h+='<div class="card"><h2>Aviso de descanso</h2><p class="mut">Al terminar el descanso la app manda una notificación; si tu reloj repite las notificaciones del celular (en Garmin Connect, activa las de Chrome), vibra en la muñeca. Durante la sesión la pantalla se mantiene encendida para que el aviso llegue a tiempo.</p><p>Estado: <b>'+(!('Notification' in window)?'este navegador no permite notificaciones':Notification.permission==='granted'?'activado':Notification.permission==='denied'?'bloqueado (actívalo en los ajustes de Chrome para este sitio)':'sin activar')+'</b></p><button data-act="ntest">Activar y probar</button></div>';
+ h+='<div class="card"><h2>Discos de tu gimnasio</h2><p><label for="disco">Disco más chico (kg)</label><br><select id="disco" data-cfg="disco">'+[0.5,1.25,2.5,5].map(x=>'<option value="'+x+'"'+((S.cfg.disco??2.5)===x?' selected':'')+'>'+nf(x)+' kg → la barra sube de a '+nf(2*x)+' kg</option>').join('')+'</select></p></div>';
  h+='<div class="card"><h2>Tus RM</h2><p class="mut">Punto de partida de las cargas en barra. Cuando hay historial, manda tu última sesión.</p><table><tbody>'+[['sentadilla','Sentadilla trasera'],['banca','Press banca'],['pm','Peso muerto'],['remo','Remo con barra prono']].map(([k,l])=>'<tr><td>'+l+'</td><td class="n"><input type="number" inputmode="decimal" step="any" data-cfg="rm" data-k="'+k+'" value="'+S.cfg.rm[k]+'"> kg</td></tr>').join('')+'</tbody></table></div>';
  h+='<div class="card"><h2>Series por músculo</h2><p class="mut">Meta semanal (directas = 1, indirectas = 0,5). Cambiar la meta escala las series del ejercicio principal de ese músculo.</p><table><thead><tr><th>Músculo</th><th class="n">Base</th><th class="n">Meta</th><th class="n">Esta semana</th></tr></thead><tbody>'+Object.keys(MUSC).map(m=>'<tr><td>'+MUSC[m]+'</td><td class="n">'+nf(b[m]||0)+'</td><td class="n"><input type="number" inputmode="numeric" data-cfg="meta" data-k="'+m+'" value="'+em[m]+'"></td><td class="n">'+nf(tg[m]||0)+'</td></tr>').join('')+'</tbody></table><button data-act="metareset" style="margin-top:8px">Volver a la base</button></div>';
  const used=[...new Set(SPLITS[S.cfg.dias].flatMap(t=>t.s.map(x=>x[0])))];
@@ -592,6 +594,7 @@ document.addEventListener('change',ev=>{
  const t=ev.target,A=S.active;
  if(t.dataset.act==='alt'){const it=A.items[+t.dataset.i],wi=mesoIdx(new Date()),sd=SLOT[it.slot];it.ex=t.value;it.q=rirT(it.ex,wi);const g=sugg(it.ex,sd.r[0],it.q);it.sug=g.kg;it.why=g.why;if(it.mode==='37'){if(E37.has(it.ex))to37(it);else toNormal(it)}else it.sets.forEach(s=>{if(!s.done){s.kg=g.kg??'';s.rir=it.q}})}
  else if(t.dataset.f){const s=A.items[+t.dataset.i].sets[+t.dataset.j];s[t.dataset.f]=t.value===''?'':Number(t.value);save();return}
+ else if(t.dataset.cfg==='disco'){S.cfg.disco=Number(t.value)}
  else if(t.dataset.cfg==='rm'){const x=Number(t.value);if(x>0)S.cfg.rm[t.dataset.k]=x}
  else if(t.dataset.cfg==='meta'){const x=Math.round(Number(t.value));if(x>=2&&x<=30)S.cfg.metas[t.dataset.k]=x}
  else if(t.dataset.cfg==='meso'){if(t.value)S.cfg.mesoStart=ymd(mon(pd(t.value)))}
