@@ -215,7 +215,7 @@ const SPLITS={
    {n:'Día 4 · Peso muerto + tirón',s:[['HINGE',3],['CALF',3],['VPULL',4],['HPULL2',3],['BI',2]]},
    {n:'Día 5 · Unilateral + hombro',s:[['UNI',3],['HCURL',3],['VPUSH',3]]}]
 };
-const VERSION='2026-12-15b';
+const VERSION='2026-12-16';
 const RIR_C=[3,2,2,1,4],RIR_I=[2,2,1,0,3];
 const MAXS=24,MAXM=10;
 const CONFLICT={SQ:['HINGE'],HINGE:['SQ']};
@@ -459,6 +459,7 @@ function vPlan(){
  let h='<div class="card"><h2>Días por semana</h2><div class="seg">'+[2,3,4,5].map(d=>'<button data-act="dias" data-v="'+d+'" class="'+(S.cfg.dias===d?'on':'')+'">'+d+'</button>').join('')+'</div><p class="mut">Al cambiarlo, la semana se reorganiza con lo que ya hiciste.</p></div>';
  h+='<div class="card"><h2>Tiempo por sesión</h2><table><tbody><tr><td>Tiempo habitual en el gym (cada sesión se puede cambiar en Hoy)</td><td class="n"><input type="number" inputmode="numeric" data-cfg="tiempo" data-k="minSesion" value="'+(S.cfg.minSesion??75)+'"> min</td></tr><tr><td>Caminata en pendiente al final</td><td class="n"><input type="number" inputmode="numeric" data-cfg="tiempo" data-k="cardio" value="'+(S.cfg.cardio??20)+'"> min</td></tr></tbody></table><label class="row" style="margin-top:8px"><input type="checkbox" data-cfg="auto37" '+(S.cfg.auto37!==false?'checked':'')+' style="width:24px;min-height:24px"> <span class="grow">Usar escalera 3/7 cuando ahorre tiempo (solo máquinas, poleas y aislamientos)</span></label><p class="mut">Si las pesas no caben en el tiempo restante, la app acorta descansos (mínimo 2 min en básicos y 1 min en aislamientos) y, si aún no alcanza, quita series de aislamientos primero.</p></div>';
  h+='<div class="card"><h2>Mesociclo</h2><p><label for="msd">Inicio del mesociclo (se ajusta al lunes de esa semana)</label><br><input type="date" id="msd" data-cfg="meso" value="'+esc(S.cfg.mesoStart)+'" style="width:100%"></p><p>'+(preStart()?'Comienza el '+esc(dmy(S.cfg.mesoStart))+'. Hasta entonces la app usa las cargas de S1.':'Semana '+(wi+1)+' de 5 · inicio '+esc(dmy(S.cfg.mesoStart)))+'</p><p class="mut">S1–S4 carga (RIR básicos 3→2→2→1, aislamientos 2→2→1→0; S3–S4 +1 serie en aislamientos). S5 descarga: mitad de series, RIR 4.</p><div class="row"><button data-act="meso" data-v="reset">Esta semana = S1</button><button data-act="meso" data-v="adel">Descarga la próxima semana</button><button data-act="meso" data-v="pos">Posponer descarga 1 semana</button></div></div>';
+ h+='<div class="card"><h2>Aviso de descanso</h2><p class="mut">Al terminar el descanso la app manda una notificación; si tu reloj repite las notificaciones del celular (en Garmin Connect, activa las de Chrome), vibra en la muñeca. Durante la sesión la pantalla se mantiene encendida para que el aviso llegue a tiempo.</p><p>Estado: <b>'+(!('Notification' in window)?'este navegador no permite notificaciones':Notification.permission==='granted'?'activado':Notification.permission==='denied'?'bloqueado (actívalo en los ajustes de Chrome para este sitio)':'sin activar')+'</b></p><button data-act="ntest">Activar y probar</button></div>';
  h+='<div class="card"><h2>Tus RM</h2><p class="mut">Punto de partida de las cargas en barra. Cuando hay historial, manda tu última sesión.</p><table><tbody>'+[['sentadilla','Sentadilla trasera'],['banca','Press banca'],['pm','Peso muerto'],['remo','Remo con barra prono']].map(([k,l])=>'<tr><td>'+l+'</td><td class="n"><input type="number" inputmode="decimal" step="any" data-cfg="rm" data-k="'+k+'" value="'+S.cfg.rm[k]+'"> kg</td></tr>').join('')+'</tbody></table></div>';
  h+='<div class="card"><h2>Series por músculo</h2><p class="mut">Meta semanal (directas = 1, indirectas = 0,5). Cambiar la meta escala las series del ejercicio principal de ese músculo.</p><table><thead><tr><th>Músculo</th><th class="n">Base</th><th class="n">Meta</th><th class="n">Esta semana</th></tr></thead><tbody>'+Object.keys(MUSC).map(m=>'<tr><td>'+MUSC[m]+'</td><td class="n">'+nf(b[m]||0)+'</td><td class="n"><input type="number" inputmode="numeric" data-cfg="meta" data-k="'+m+'" value="'+em[m]+'"></td><td class="n">'+nf(tg[m]||0)+'</td></tr>').join('')+'</tbody></table><button data-act="metareset" style="margin-top:8px">Volver a la base</button></div>';
  const used=[...new Set(SPLITS[S.cfg.dias].flatMap(t=>t.s.map(x=>x[0])))];
@@ -477,7 +478,7 @@ function vDatos(){
  h+='</div><div class="card"><h2>Respaldo completo</h2><p class="mut">Los datos viven solo en este teléfono. Respalda cada cierto tiempo.</p><p class="mut">Versión de la app: '+VERSION+'</p><div class="row"><button data-act="bk">Generar respaldo</button><label class="row"><span class="mut">Restaurar:</span><input type="file" id="bkfile" accept=".json,application/json"></label></div></div>';
  return h;
 }
-function render(){header();$('#view').innerHTML=view==='hoy'?vHoy():view==='hist'?vHist():view==='plan'?vPlan():vDatos();
+function render(){header();keepAwake();$('#view').innerHTML=view==='hoy'?vHoy():view==='hist'?vHist():view==='plan'?vPlan():vDatos();
  if(view==='datos'&&exportTxt){try{const u=URL.createObjectURL(new Blob([exportTxt],{type:'application/json'}));$('#dl').href=u}catch(e){}}}
 
 /* ---------- exportar / importar ---------- */
@@ -537,9 +538,14 @@ function meso(v){
 }
 
 /* ---------- eventos ---------- */
-function startRest(sec){const end=Date.now()+sec*1000;clearInterval(restT);const el=$('#rest');el.hidden=false;
+let wl=null;
+async function keepAwake(){try{if(S&&S.active&&document.visibilityState==='visible'&&'wakeLock' in navigator){if(!wl){wl=await navigator.wakeLock.request('screen');wl.addEventListener('release',()=>{wl=null})}}else if(wl&&!(S&&S.active)){await wl.release();wl=null}}catch(e){}}
+document.addEventListener('visibilitychange',keepAwake);
+function askNotif(){try{if('Notification' in window&&Notification.permission==='default')Notification.requestPermission()}catch(e){}}
+function notify(title,body){try{if(!('Notification' in window)||Notification.permission!=='granted'||!navigator.serviceWorker)return false;navigator.serviceWorker.ready.then(r=>r.showNotification(title,{body,tag:'descanso',renotify:true,vibrate:[300,150,300],icon:'icon-192.png',badge:'icon-192.png'}));return true}catch(e){return false}}
+function startRest(sec,lbl){askNotif();const end=Date.now()+sec*1000;clearInterval(restT);const el=$('#rest');el.hidden=false;if(lbl!=null)el.dataset.lbl=lbl;
  const tick=()=>{const r=Math.max(0,Math.round((end-Date.now())/1000));el.innerHTML='<span class="grow">Descanso</span><b>'+Math.floor(r/60)+':'+pad(r%60)+'</b><button data-act="rest" data-v="30">+30 s</button><button data-act="rest" data-v="0">Listo</button>';
-  if(r<=0){clearInterval(restT);try{navigator.vibrate&&navigator.vibrate([200,100,200])}catch(e){}el.querySelector('span').textContent='¡A la serie!'}};
+  if(r<=0){clearInterval(restT);try{navigator.vibrate&&navigator.vibrate([200,100,200])}catch(e){}notify('Descanso terminado',el.dataset.lbl||'A la serie');el.querySelector('span').textContent='¡A la serie!'}};
  el.dataset.end=end;tick();restT=setInterval(tick,1000)}
 document.addEventListener('click',ev=>{
  const b=ev.target.closest('[data-act]');if(!b||b.tagName==='SELECT')return;
@@ -556,7 +562,7 @@ document.addEventListener('click',ev=>{
  if(a==='extra'){const x=EXALL.find(([e])=>e===v);if(x&&!A.items.some(it=>it.ex===v)){A.items.push(mkItem({k:'x-'+v,slot:x[1],ex:v,sets:2},mesoIdx(new Date())));A.items[A.items.length-1].extra=true}}
  if(a==='m37'){const it=A.items[i];if(it.mode==='37')toNormal(it);else to37(it)}
  if(a==='cdone'){A.cardio=A.cardio||{min:20,done:false};A.cardio.done=!A.cardio.done;if(A.cardio.done)A.cardio.t=Date.now();else delete A.cardio.t}
- if(a==='done'){const s=A.items[i].sets[+b.dataset.j];s.done=!s.done;if(s.done)s.t=Date.now();else delete s.t;if(s.done){const it=A.items[i],j=+b.dataset.j;if(it.mode==='37'){if(j<9)startRest(j===4?150:15)}else startRest(it.rest||SLOT[it.slot].d)}}
+ if(a==='done'){const s=A.items[i].sets[+b.dataset.j];s.done=!s.done;if(s.done)s.t=Date.now();else delete s.t;if(s.done){const it=A.items[i],j=+b.dataset.j,nx=it.sets.findIndex((x,k)=>k>j&&!x.done),nI=A.items.slice(i+1).find(x=>x.sets.some(y=>!y.done)),lbl=nx>=0?EX[it.ex].n+' · serie '+(nx+1):nI?'Sigue: '+EX[nI.ex].n:'Última serie hecha';if(it.mode==='37'){if(j<9)startRest(j===4?150:15,lbl)}else startRest(it.rest||SLOT[it.slot].d,lbl)}}
  if(a==='rirc'){const s=A.items[i].sets[+b.dataset.j],v=rirLv(Number(s.rir));s.rir=v===3?1.5:v===1.5?0:3}
  if(a==='addset'){const it=A.items[i],l=it.sets[it.sets.length-1]||{kg:it.sug??'',reps:SLOT[it.slot].r[0],rir:rirLv(it.q)};it.sets.push({kg:l.kg,reps:l.reps,rir:l.rir,done:false})}
  if(a==='rmset'){const it=A.items[i];if(it.sets.length>1&&!it.sets[it.sets.length-1].done)it.sets.pop()}
@@ -567,6 +573,7 @@ document.addEventListener('click',ev=>{
   S.sessions.push({id:A.id,date:A.date,n:A.n,dur:sec(Date.now()),pesasFin:Math.max(0,...items.flatMap(it=>it.ts.filter(x=>x!=null))),tpl:A.tpl,cardio:A.cardio&&A.cardio.done?Number(A.cardio.min)||0:0,ready:A.ready,nota:A.nota,items});S.sessions.sort((x,y)=>x.date<y.date?-1:x.date>y.date?1:0);
   items.forEach(it=>delete S.cfg.cargaObj[it.ex]);S.active=null;$('#rest').hidden=true;clearInterval(restT);scrollTo(0,0)}
  if(a==='cancel'){S.active=null;$('#rest').hidden=true;clearInterval(restT)}
+ if(a==='ntest'){if(!('Notification' in window)){alertLine('Este navegador no permite notificaciones.');return}Notification.requestPermission().then(p=>{if(p==='granted')setTimeout(()=>notify('Prueba de aviso','Así te avisará cuando termine el descanso'),3000);render()});return}
  if(a==='rest'){if(v==='0'){clearInterval(restT);$('#rest').hidden=true}else{const end=Number($('#rest').dataset.end)+30000;startRest(Math.max(0,(end-Date.now())/1000))}return}
  if(a==='delses')S.sessions=S.sessions.filter(s=>s.id!==b.dataset.id);
  if(a==='dias')S.cfg.dias=Number(v);
