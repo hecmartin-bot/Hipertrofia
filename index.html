@@ -215,7 +215,7 @@ const SPLITS={
    {n:'Día 4 · Peso muerto + tirón',s:[['HINGE',3],['CALF',3],['VPULL',4],['HPULL2',3],['BI',2]]},
    {n:'Día 5 · Unilateral + hombro',s:[['UNI',3],['HCURL',3],['VPUSH',3]]}]
 };
-const VERSION='2026-12-16b';
+const VERSION='2026-12-24';
 const RIR_C=[3,2,2,1,4],RIR_I=[2,2,1,0,3];
 const MAXS=24,MAXM=10;
 const CONFLICT={SQ:['HINGE'],HINGE:['SQ']};
@@ -223,6 +223,7 @@ const E37=new Set(['jalon','jalon_n','dom_asist','pullover','remo_polea','remo_p
 const LADDER=[3,4,5,6,7,3,4,5,6,7],T37=7;
 
 /* ---------- estado ---------- */
+let editId=null;
 let S=null,view='hoy',restT=null,importEval=null,exportTxt='',exportName='resumen_semana.json';
 const defState=()=>({v:1,cfg:{dias:5,rm:{sentadilla:135,banca:85,pm:160,remo:90},mesoStart:ymd(mon(new Date())),metas:{},pref:{},cargaObj:{},left:{},minSesion:75,cardio:20,tiempoSes:{}},sessions:[],active:null,medidas:[],versions:[]});
 const DB={db:null,
@@ -449,9 +450,11 @@ function vHist(){
  exs.forEach(ex=>{const L=S.sessions.filter(s=>s.items.some(i=>i.ex===ex&&i.sets.length&&i.mode!=='37'));const v=L.map(s=>Math.max(...s.items.filter(i=>i.ex===ex&&i.mode!=='37').flatMap(i=>i.sets.map(e1p))));const a=v[v.length-1],b=v[v.length-2];const ch=b?((a-b)/b*100):null;h+='<tr><td>'+esc(EX[ex].n)+'</td><td class="n">'+nf(Math.round(a*2)/2)+'</td><td class="n '+(ch==null?'':ch>=0?'good':'bad')+'">'+(ch==null?'–':(ch>=0?'+':'')+nf(Math.round(ch*10)/10)+'%')+'</td></tr>'});
  h+='</tbody></table></div>';
  [...S.sessions].reverse().forEach(s=>{
-  h+='<div class="card"><details><summary>'+esc(dmy(s.date))+' · '+esc(s.n)+'</summary><p class="mut">'+(s.dur?'Duración '+Math.round(s.dur/60)+' min'+(s.pesasFin?' (pesas '+Math.round(s.pesasFin/60)+')':'')+' · ':'')+(s.cardio?'Caminata '+s.cardio+' min · ':'')+'Sueño '+s.ready.sueno+' · Energía '+s.ready.energia+' · Dolor '+s.ready.dolor+(s.nota?'<br>'+esc(s.nota):'')+'</p>';
-  s.items.forEach(it=>{h+='<p style="margin:6px 0"><b>'+esc(EX[it.ex]?.n||it.ex)+(it.mode==='37'?' (escalera 3/7)':'')+'</b><br><span class="mut">'+it.sets.map(x=>nf(x[0])+'×'+x[1]+' '+rirLab(x[2]).toLowerCase()).join(' · ')+(tInfo(it)?' · una serie cada '+fmtS(tInfo(it)):'')+'</span></p>'});
-  h+='<button data-act="delses" data-id="'+esc(s.id)+'" data-confirm="¿Borrar? toca de nuevo">Borrar sesión</button></details></div>';
+  const ed=s.id===editId;
+  h+='<div class="card"><details'+(ed?' open':'')+'><summary>'+esc(dmy(s.date))+' · '+esc(s.n)+'</summary><p class="mut">'+(s.dur?'Duración '+Math.round(s.dur/60)+' min'+(s.pesasFin?' (pesas '+Math.round(s.pesasFin/60)+')':'')+' · ':'')+(s.cardio?'Caminata '+s.cardio+' min · ':'')+'Sueño '+s.ready.sueno+' · Energía '+s.ready.energia+' · Dolor '+s.ready.dolor+(s.nota?'<br>'+esc(s.nota):'')+'</p>';
+  s.items.forEach((it,ii)=>{if(ed){h+='<p style="margin:8px 0 4px"><b>'+esc(EX[it.ex]?.n||it.ex)+'</b></p>'+it.sets.map((x,j)=>'<div class="set" style="grid-template-columns:1.2em 1fr 1fr 1.3fr"><span class="mut">'+(j+1)+'</span><input type="number" inputmode="decimal" step="any" min="0" data-hs="'+esc(s.id)+'" data-hi="'+ii+'" data-hj="'+j+'" data-hf="0" value="'+x[0]+'" aria-label="kg"><input type="number" inputmode="numeric" min="0" data-hs="'+esc(s.id)+'" data-hi="'+ii+'" data-hj="'+j+'" data-hf="1" value="'+x[1]+'" aria-label="reps">'+(it.mode==='37'?'<span></span>':'<select data-hs="'+esc(s.id)+'" data-hi="'+ii+'" data-hj="'+j+'" data-hf="2">'+RIRL.map(([v,l])=>'<option value="'+v+'"'+(rirLv(Number(x[2]))===v?' selected':'')+'>'+l+'</option>').join('')+'</select>')+'</div>').join('');return}
+  h+='<p style="margin:6px 0"><b>'+esc(EX[it.ex]?.n||it.ex)+(it.mode==='37'?' (escalera 3/7)':'')+'</b><br><span class="mut">'+it.sets.map(x=>nf(x[0])+'×'+x[1]+' '+rirLab(x[2]).toLowerCase()).join(' · ')+(tInfo(it)?' · una serie cada '+fmtS(tInfo(it)):'')+'</span></p>'});
+  h+='<div class="row"><button data-act="hedit" data-id="'+esc(s.id)+'"'+(ed?' class="pri"':'')+'>'+(ed?'Listo':'Editar series')+'</button><button data-act="delses" data-id="'+esc(s.id)+'" data-confirm="¿Borrar? toca de nuevo">Borrar sesión</button></div></details></div>';
  });
  return h;
 }
@@ -578,6 +581,7 @@ document.addEventListener('click',ev=>{
  if(a==='ntest'){if(!('Notification' in window)){alertLine('Este navegador no permite notificaciones.');return}Notification.requestPermission().then(p=>{if(p==='granted')setTimeout(()=>notify('Prueba de aviso','Así te avisará cuando termine el descanso'),3000);render()});return}
  if(a==='rest'){if(v==='0'){clearInterval(restT);$('#rest').hidden=true}else{const end=Number($('#rest').dataset.end)+30000;startRest(Math.max(0,(end-Date.now())/1000))}return}
  if(a==='delses')S.sessions=S.sessions.filter(s=>s.id!==b.dataset.id);
+ if(a==='hedit')editId=editId===b.dataset.id?null:b.dataset.id;
  if(a==='dias')S.cfg.dias=Number(v);
  if(a==='meso')meso(v);
  if(a==='metareset')S.cfg.metas={};
@@ -592,6 +596,7 @@ document.addEventListener('click',ev=>{
 });
 document.addEventListener('change',ev=>{
  const t=ev.target,A=S.active;
+ if(t.dataset.hf!=null){const se=S.sessions.find(x=>x.id===t.dataset.hs);if(se){const x=Number(t.value);if(t.value!==''&&x>=0)se.items[+t.dataset.hi].sets[+t.dataset.hj][+t.dataset.hf]=x;save()}return}
  if(t.dataset.act==='alt'){const it=A.items[+t.dataset.i],wi=mesoIdx(new Date()),sd=SLOT[it.slot];it.ex=t.value;it.q=rirT(it.ex,wi);const g=sugg(it.ex,sd.r[0],it.q);it.sug=g.kg;it.why=g.why;if(it.mode==='37'){if(E37.has(it.ex))to37(it);else toNormal(it)}else it.sets.forEach(s=>{if(!s.done){s.kg=g.kg??'';s.rir=it.q}})}
  else if(t.dataset.f){const s=A.items[+t.dataset.i].sets[+t.dataset.j];s[t.dataset.f]=t.value===''?'':Number(t.value);save();return}
  else if(t.dataset.cfg==='disco'){S.cfg.disco=Number(t.value)}
